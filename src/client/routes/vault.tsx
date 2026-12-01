@@ -1,9 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
-  Check,
   Clock,
-  Download,
   Eye,
   EyeOff,
   FileLock2,
@@ -11,8 +9,6 @@ import {
   HardDrive,
   KeyRound,
   Loader2,
-  Lock,
-  Save,
   ShieldCheck,
   Upload,
 } from "lucide-react";
@@ -28,6 +24,7 @@ import {
 import { BrandWordmark, Logo } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { Workspace } from "@/components/workspace/workspace";
 import { VaultAuthError } from "@/lib/crypto/vault-codec";
 import { AttemptCooldown } from "@/lib/security/cooldown";
 import {
@@ -43,11 +40,10 @@ import {
   type SelectedVault,
 } from "@/lib/storage/vault-storage";
 import {
-  MAX_AUTO_LOCK_MINUTES,
-  MIN_AUTO_LOCK_MINUTES,
   VaultProvider,
   useVault,
 } from "@/lib/vault/provider";
+import { ClipboardProvider } from "@/lib/vault/clipboard";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/vault")({
@@ -67,7 +63,13 @@ function VaultPage() {
 
 function VaultApp() {
   const { status } = useVault();
-  return status === "unlocked" ? <UnlockedView /> : <AuthView />;
+  return status === "unlocked" ? (
+    <ClipboardProvider>
+      <Workspace />
+    </ClipboardProvider>
+  ) : (
+    <AuthView />
+  );
 }
 
 function formatClock(totalSeconds: number): string {
@@ -588,200 +590,5 @@ function UnlockForm() {
         <span className="mono-tabular">Argon2id</span>
       </div>
     </form>
-  );
-}
-
-function UnlockedView() {
-  const {
-    payload,
-    fileName,
-    storageMode,
-    kdf,
-    autoLockMinutes,
-    secondsUntilLock,
-    setAutoLockMinutes,
-    lockVault,
-    saveVault,
-    downloadCurrentVault,
-  } = useVault();
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-
-  const items = payload?.items ?? [];
-  const itemCount = items.length;
-
-  const handleSave = async () => {
-    setSaving(true);
-    setNote(null);
-    try {
-      await saveVault();
-      setNote("Vault tersimpan.");
-    } catch (caught) {
-      setNote(caught instanceof Error ? caught.message : "Gagal menyimpan.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDownload = async () => {
-    await downloadCurrentVault();
-    setNote("Salinan .vault diunduh.");
-  };
-
-  return (
-    <div className="flex min-h-screen flex-col bg-paper-bg text-paper-ink dark:bg-vault-bg dark:text-vault-ink">
-      <header className="border-b border-paper-border bg-paper-bg/80 backdrop-blur dark:border-vault-border dark:bg-vault-bg/80">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link to="/" aria-label="Beranda AzVault">
-              <BrandWordmark />
-            </Link>
-            <span className="mono-tabular hidden max-w-[16rem] items-center gap-2 truncate rounded-full border border-paper-border bg-paper-card px-2.5 py-1 text-[11px] text-paper-muted sm:inline-flex dark:border-vault-border dark:bg-vault-card dark:text-vault-muted">
-              <FileLock2 className="size-3.5 shrink-0" />
-              <span className="truncate">{fileName}</span>
-              <span className="shrink-0 rounded bg-brand-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-brand-700 dark:bg-brand-900/40 dark:text-brand-500">
-                {storageMode === "fs" ? "FS API" : "Fallback"}
-              </span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-lg border border-paper-border bg-paper-card px-2.5 py-1.5 text-xs text-paper-muted dark:border-vault-border dark:bg-vault-card dark:text-vault-muted"
-              title="Auto-lock idle"
-            >
-              <Clock className="size-3.5" />
-              <span className="mono-tabular">{formatClock(secondsUntilLock)}</span>
-            </span>
-            <ThemeToggle />
-            <Button variant="outline" size="sm" onClick={lockVault} title="Kunci (Ctrl/Cmd + L)">
-              <Lock />
-              Kunci
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
-        <div className="rounded-2xl border border-paper-border bg-paper-card p-6 shadow-sm dark:border-vault-border dark:bg-vault-card">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-500">
-                Vault terbuka
-              </p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight">
-                {payload?.vaultMeta.name ?? "AzVault"}
-              </h1>
-              <p className="mt-1 text-sm text-paper-muted dark:text-vault-muted">
-                {itemCount} item terenkripsi &middot; kunci hanya ada di RAM
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={handleSave} disabled={saving}>
-                {saving ? <Loader2 className="animate-spin" /> : <Save />}
-                Simpan
-              </Button>
-              <Button variant="outline" size="sm" onClick={handleDownload}>
-                <Download />
-                Unduh salinan
-              </Button>
-            </div>
-          </div>
-
-          <dl className="mt-6 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-paper-border bg-paper-bg/60 px-3.5 py-3 dark:border-vault-border dark:bg-vault-bg/50">
-              <dt className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-vault-muted">
-                KDF
-              </dt>
-              <dd className="mono-tabular mt-1 text-xs">
-                Argon2id
-                {kdf ? ` · ${Math.round(kdf.memoryKiB / 1024)} MiB · ${kdf.iterations}×` : ""}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-paper-border bg-paper-bg/60 px-3.5 py-3 dark:border-vault-border dark:bg-vault-bg/50">
-              <dt className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-vault-muted">
-                Cipher
-              </dt>
-              <dd className="mono-tabular mt-1 text-xs">XChaCha20-Poly1305</dd>
-            </div>
-            <div className="rounded-xl border border-paper-border bg-paper-bg/60 px-3.5 py-3 dark:border-vault-border dark:bg-vault-bg/50">
-              <dt className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-vault-muted">
-                Penyimpanan
-              </dt>
-              <dd className="mt-1 text-xs">
-                {storageMode === "fs" ? "File lokal (FS API)" : "Unduhan + IndexedDB"}
-              </dd>
-            </div>
-          </dl>
-
-          {note ? (
-            <p className="mt-4 flex items-center gap-1.5 text-xs text-brand-700 dark:text-brand-500">
-              <Check className="size-3.5" />
-              {note}
-            </p>
-          ) : null}
-
-          <div className="mt-6 rounded-xl border border-paper-border dark:border-vault-border">
-            {itemCount === 0 ? (
-              <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-                <span className="flex size-11 items-center justify-center rounded-xl border border-brand-500/20 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-500">
-                  <FileLock2 className="size-5" />
-                </span>
-                <p className="mt-3 text-sm font-semibold">Vault kosong</p>
-                <p className="mt-1 max-w-sm text-xs text-paper-muted dark:text-vault-muted">
-                  Pembuatan dan pengelolaan item (Login, API Key, Secure Note)
-                  menyusul di Phase 3.
-                </p>
-              </div>
-            ) : (
-              <ul className="divide-y divide-paper-border dark:divide-vault-border">
-                {items.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center gap-3 px-4 py-3 text-sm"
-                  >
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-paper-rail text-paper-muted dark:bg-vault-rail dark:text-vault-muted">
-                      {item.type === "login" ? (
-                        <KeyRound className="size-4" />
-                      ) : item.type === "api_secret" ? (
-                        <HardDrive className="size-4" />
-                      ) : (
-                        <FileLock2 className="size-4" />
-                      )}
-                    </span>
-                    <span className="truncate font-medium">{item.title}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-paper-border pt-4 dark:border-vault-border">
-            <label className="flex items-center gap-2 text-xs text-paper-muted dark:text-vault-muted">
-              <Clock className="size-3.5" />
-              Auto-lock setelah
-              <input
-                type="number"
-                min={MIN_AUTO_LOCK_MINUTES}
-                max={MAX_AUTO_LOCK_MINUTES}
-                value={autoLockMinutes}
-                onChange={(event) => setAutoLockMinutes(Number(event.target.value))}
-                className="mono-tabular w-16 rounded-lg border border-paper-border bg-paper-card px-2 py-1 text-center text-xs focus:border-brand-700 focus:outline-none dark:border-vault-border dark:bg-vault-bg"
-              />
-              menit idle
-            </label>
-            <span className="text-[11px] text-paper-muted dark:text-vault-muted">
-              Kunci manual: <kbd className="mono-tabular">Ctrl/Cmd</kbd> +{" "}
-              <kbd className="mono-tabular">L</kbd>
-            </span>
-          </div>
-        </div>
-
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-paper-muted dark:text-vault-muted">
-          <ShieldCheck className="size-3.5" />
-          Saat terkunci, kunci dekripsi dan plaintext dibersihkan dari RAM.
-        </p>
-      </main>
-    </div>
   );
 }

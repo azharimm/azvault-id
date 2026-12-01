@@ -19,6 +19,7 @@ import {
 import {
   createEmptyPayload,
   type KdfParams,
+  type VaultItem,
   type VaultPayload,
 } from "@/lib/crypto/types";
 import type { FsHandle } from "@/lib/storage/fs-access";
@@ -56,6 +57,7 @@ type VaultContextValue = {
   storageMode: StorageMode | null;
   kdf: KdfParams | null;
   busy: boolean;
+  dirty: boolean;
   autoLockMinutes: number;
   secondsUntilLock: number;
   setAutoLockMinutes: (minutes: number) => void;
@@ -64,6 +66,10 @@ type VaultContextValue = {
   lockVault: () => void;
   saveVault: () => Promise<void>;
   downloadCurrentVault: () => Promise<void>;
+  addItem: (item: VaultItem) => void;
+  updateItem: (item: VaultItem) => void;
+  deleteItem: (id: string) => void;
+  toggleFavorite: (id: string) => void;
 };
 
 const VaultContext = createContext<VaultContextValue | null>(null);
@@ -93,6 +99,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const [storageMode, setStorageMode] = useState<StorageMode | null>(null);
   const [kdf, setKdf] = useState<KdfParams | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [autoLockMinutes, setAutoLockMinutesState] = useState<number>(() =>
     loadAutoLockMinutes(),
   );
@@ -132,6 +139,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     payloadRef.current = null;
     setPayload(null);
     setKdf(null);
+    setDirty(false);
     setStatus("locked");
     setSecondsUntilLock(0);
   }, []);
@@ -166,6 +174,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         setStorageMode(input.target.kind);
         setKdf(file.kdf);
         setPayload(newPayload);
+        setDirty(false);
         setStatus("unlocked");
         lastActivityRef.current = Date.now();
       } catch (error) {
@@ -197,6 +206,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       setStorageMode(input.source.mode);
       setKdf(file.kdf);
       setPayload(unlocked);
+      setDirty(false);
       setStatus("unlocked");
       lastActivityRef.current = Date.now();
     } finally {
@@ -221,7 +231,74 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     } else {
       await persistVault({ kind: "fallback", name }, bytes);
     }
+    setDirty(false);
   }, []);
+
+  const commitItems = useCallback((items: VaultItem[]) => {
+    const current = payloadRef.current;
+    if (!current) return;
+    const next: VaultPayload = {
+      ...current,
+      vaultMeta: {
+        ...current.vaultMeta,
+        updatedAt: new Date().toISOString(),
+      },
+      items,
+    };
+    payloadRef.current = next;
+    setPayload(next);
+    setDirty(true);
+  }, []);
+
+  const addItem = useCallback(
+    (item: VaultItem) => {
+      const current = payloadRef.current;
+      if (!current) return;
+      commitItems([item, ...current.items]);
+    },
+    [commitItems],
+  );
+
+  const updateItem = useCallback(
+    (item: VaultItem) => {
+      const current = payloadRef.current;
+      if (!current) return;
+      commitItems(
+        current.items.map((existing) =>
+          existing.id === item.id ? item : existing,
+        ),
+      );
+    },
+    [commitItems],
+  );
+
+  const deleteItem = useCallback(
+    (id: string) => {
+      const current = payloadRef.current;
+      if (!current) return;
+      commitItems(current.items.filter((existing) => existing.id !== id));
+    },
+    [commitItems],
+  );
+
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      const current = payloadRef.current;
+      if (!current) return;
+      commitItems(
+        current.items.map((existing) =>
+          existing.id === id
+            ? {
+                ...existing,
+                favorite: !existing.favorite,
+                updatedAt: new Date().toISOString(),
+              }
+            : existing,
+        ),
+      );
+    },
+    [commitItems],
+  );
 
   const downloadCurrentVault = useCallback(async () => {
     const key = keyRef.current;
@@ -305,6 +382,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       storageMode,
       kdf,
       busy,
+      dirty,
       autoLockMinutes,
       secondsUntilLock,
       setAutoLockMinutes,
@@ -313,6 +391,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       lockVault,
       saveVault,
       downloadCurrentVault,
+      addItem,
+      updateItem,
+      deleteItem,
+      toggleFavorite,
     }),
     [
       status,
@@ -321,6 +403,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       storageMode,
       kdf,
       busy,
+      dirty,
       autoLockMinutes,
       secondsUntilLock,
       setAutoLockMinutes,
@@ -329,6 +412,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       lockVault,
       saveVault,
       downloadCurrentVault,
+      addItem,
+      updateItem,
+      deleteItem,
+      toggleFavorite,
     ],
   );
 
