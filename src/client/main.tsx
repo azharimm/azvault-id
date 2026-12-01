@@ -1,0 +1,30 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { RouterProvider } from "@tanstack/react-router";
+
+import { applyTheme, resolveTheme } from "@/lib/theme";
+import { router } from "@/router";
+import "@/styles/app.css";
+
+// Apply the stored / system theme before first paint.
+applyTheme(resolveTheme());
+
+const container = document.getElementById("root");
+if (!container) {
+  throw new Error("Root container #root tidak ditemukan.");
+}
+
+createRoot(container).render(
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+);
+
+// PWA: register the offline service worker (best-effort).
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* offline support is optional; ignore registration failures */
+    });
+  });
+}
