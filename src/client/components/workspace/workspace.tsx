@@ -14,6 +14,7 @@ import {
 import { SyncConflictModal } from "@/components/workspace/sync-conflict-modal";
 import { TopBar } from "@/components/workspace/top-bar";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { ItemType, VaultItem } from "@/lib/crypto/types";
 import { collectTags, filterItems } from "@/lib/vault/items";
 import { useVault } from "@/lib/vault/provider";
@@ -36,6 +37,7 @@ export function Workspace() {
   const [genOpen, setGenOpen] = useState(false);
   const [ioOpen, setIoOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [lockConfirmOpen, setLockConfirmOpen] = useState(false);
 
   const items = payload?.items ?? [];
 
@@ -121,12 +123,8 @@ export function Workspace() {
   };
 
   const requestLock = () => {
-    if (
-      dirty &&
-      !window.confirm(
-        "Perubahan belum disimpan. Kunci vault dan buang perubahan?",
-      )
-    ) {
+    if (dirty) {
+      setLockConfirmOpen(true);
       return;
     }
     lockVault();
@@ -296,6 +294,20 @@ export function Workspace() {
       <ImportExportDialog open={ioOpen} onClose={() => setIoOpen(false)} />
 
       <SyncConflictModal />
+
+      <ConfirmDialog
+        open={lockConfirmOpen}
+        title="Kunci vault?"
+        description="Perubahan belum disimpan. Kunci vault dan buang perubahan?"
+        confirmLabel="Kunci Vault"
+        cancelLabel="Batal"
+        destructive
+        onConfirm={() => {
+          setLockConfirmOpen(false);
+          lockVault();
+        }}
+        onClose={() => setLockConfirmOpen(false)}
+      />
 
       {form ? (
         <ItemForm

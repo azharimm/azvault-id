@@ -1,5 +1,7 @@
 import {
   Dices,
+  Eye,
+  EyeOff,
   FileText,
   KeyRound,
   Plus,
@@ -83,6 +85,9 @@ export function ItemForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [genOpen, setGenOpen] = useState(false);
+  const [revealedPairs, setRevealedPairs] = useState<Record<number, boolean>>(
+    {},
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -204,8 +209,16 @@ export function ItemForm({
                 className={INPUT_CLASS}
               />
             </Field>
-            <div className="flex items-end">
-              <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-paper-border px-2.5 py-2 text-xs dark:border-vault-border">
+            <div className="flex flex-col">
+              {/* Invisible label keeps the control aligned with the Tag input,
+                  whose visible hint below would otherwise push it out of line. */}
+              <span
+                aria-hidden="true"
+                className="mb-1 block select-none text-[11px] font-semibold text-transparent"
+              >
+                Favorit
+              </span>
+              <label className="flex min-h-[38px] w-full cursor-pointer items-center gap-2 rounded-lg border border-paper-border px-2.5 py-2 text-sm dark:border-vault-border">
                 <input
                   type="checkbox"
                   checked={item.favorite}
@@ -368,26 +381,59 @@ export function ItemForm({
                         className={cn(INPUT_CLASS, "mono-tabular w-2/5")}
                         spellCheck={false}
                       />
-                      <input
-                        type="text"
-                        value={pair.value}
-                        onChange={(event) => {
-                          const pairs = item.pairs.slice();
-                          pairs[index] = { ...pair, value: event.target.value };
-                          setItem({ ...item, pairs });
-                        }}
-                        placeholder="value"
-                        className={cn(INPUT_CLASS, "mono-tabular flex-1")}
-                        spellCheck={false}
-                      />
+                      <div className="relative min-w-0 flex-1">
+                        <input
+                          type={revealedPairs[index] ? "text" : "password"}
+                          value={pair.value}
+                          onChange={(event) => {
+                            const pairs = item.pairs.slice();
+                            pairs[index] = {
+                              ...pair,
+                              value: event.target.value,
+                            };
+                            setItem({ ...item, pairs });
+                          }}
+                          placeholder="value"
+                          className={cn(INPUT_CLASS, "mono-tabular w-full pr-9")}
+                          spellCheck={false}
+                          autoComplete="off"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedPairs((state) => ({
+                              ...state,
+                              [index]: !state[index],
+                            }))
+                          }
+                          aria-label={
+                            revealedPairs[index]
+                              ? "Sembunyikan nilai"
+                              : "Tampilkan nilai"
+                          }
+                          title={
+                            revealedPairs[index]
+                              ? "Sembunyikan nilai"
+                              : "Tampilkan nilai"
+                          }
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-paper-muted transition-colors hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
+                        >
+                          {revealedPairs[index] ? (
+                            <EyeOff className="size-3.5" />
+                          ) : (
+                            <Eye className="size-3.5" />
+                          )}
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setRevealedPairs({});
                           setItem({
                             ...item,
                             pairs: item.pairs.filter((_, i) => i !== index),
-                          })
-                        }
+                          });
+                        }}
                         aria-label="Hapus baris"
                         className="rounded p-1.5 text-paper-muted hover:text-red-600 dark:text-vault-muted"
                       >
