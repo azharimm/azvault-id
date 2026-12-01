@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { CommandPalette } from "@/components/workspace/command-palette";
 import { GeneratorDialog } from "@/components/workspace/generator-dialog";
+import { ImportExportDialog } from "@/components/workspace/import-export-dialog";
 import { ItemDetail } from "@/components/workspace/item-detail";
 import { ItemForm } from "@/components/workspace/item-form";
 import { ItemList } from "@/components/workspace/item-list";
@@ -10,6 +11,7 @@ import {
   SidebarNav,
   type NavFilter,
 } from "@/components/workspace/sidebar-nav";
+import { SyncConflictModal } from "@/components/workspace/sync-conflict-modal";
 import { TopBar } from "@/components/workspace/top-bar";
 import { Button } from "@/components/ui/button";
 import type { ItemType, VaultItem } from "@/lib/crypto/types";
@@ -32,6 +34,7 @@ export function Workspace() {
   const [form, setForm] = useState<FormState | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
+  const [ioOpen, setIoOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const items = payload?.items ?? [];
@@ -157,6 +160,7 @@ export function Workspace() {
             tags={tags}
             counts={counts}
             onOpenNew={() => openCreate()}
+            onOpenImportExport={() => setIoOpen(true)}
           />
         </aside>
 
@@ -268,6 +272,10 @@ export function Workspace() {
                 setDrawerOpen(false);
                 openCreate();
               }}
+              onOpenImportExport={() => {
+                setDrawerOpen(false);
+                setIoOpen(true);
+              }}
               onNavigate={() => setDrawerOpen(false)}
             />
           </div>
@@ -284,6 +292,10 @@ export function Workspace() {
       ) : null}
 
       <GeneratorDialog open={genOpen} onClose={() => setGenOpen(false)} />
+
+      <ImportExportDialog open={ioOpen} onClose={() => setIoOpen(false)} />
+
+      <SyncConflictModal />
 
       {form ? (
         <ItemForm

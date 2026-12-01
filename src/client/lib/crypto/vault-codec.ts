@@ -326,6 +326,49 @@ export async function openVault(
   }
 }
 
+/**
+ * Decrypts a `.vault` document using an already-derived session key.
+ *
+ * Used by the sync-conflict "Reload from disk" path: the user already unlocked
+ * the vault, so we can adopt a newer file (e.g. written by another device with
+ * the same Master Password) without asking for the password again. If the key
+ * no longer matches, the AEAD fails and the in-memory data is left untouched.
+ */
+export function decryptPayloadWithKey(
+  input: string | Uint8Array,
+  key: Uint8Array,
+): { payload: VaultPayload; file: VaultFile } {
+  if (key.length !== KDF_LIMITS.keyLength) {
+    throw new VaultError("Panjang kunci tidak valid.");
+  }
+  const file = parseVault(input);
+  const nonce = decodeBase64Field(
+    file.nonceBase64,
+    "nonceBase64",
+    KDF_LIMITS.nonceLength,
+  );
+  const aadBytes = decodeBase64Field(file.aad, "aad");
+  const ciphertext = decodeBase64Field(file.ciphertextBase64, "ciphertextBase64");
+
+  let plaintext: Uint8Array;
+  try {
+    plaintext = xchacha20poly1305(key, nonce, aadBytes).decrypt(ciphertext);
+  } catch {
+    throw new VaultAuthError();
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(utf8Decode(plaintext));
+    assertVaultPayload(parsed);
+    return { payload: parsed, file };
+  } catch (error) {
+    if (error instanceof VaultError) throw error;
+    throw new VaultFormatError("Isi vault tidak dapat dibaca.");
+  } finally {
+    zeroize(plaintext);
+  }
+}
+
 export function assertVaultPayload(value: unknown): asserts value is VaultPayload {
   if (!isRecord(value)) {
     throw new VaultFormatError("Payload vault tidak valid.");

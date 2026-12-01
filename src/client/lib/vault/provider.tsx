@@ -12,6 +12,7 @@ import {
 import { randomBytes, utf8Encode, zeroize } from "@/lib/crypto/bytes";
 import {
   createVault as createVaultDocument,
+  decryptPayloadWithKey,
   encryptPayload,
   openVault,
   serializeVaultBytes,
@@ -22,14 +23,32 @@ import {
   type VaultItem,
   type VaultPayload,
 } from "@/lib/crypto/types";
+import {
+  exportBaseName,
+  plaintextExportCsv,
+  plaintextExportJson,
+  type PlaintextFormat,
+} from "@/lib/import-export/exporters";
 import type { FsHandle } from "@/lib/storage/fs-access";
 import {
+  conflictCopyName,
+  createDiskSnapshot,
+  decideSave,
+  detectSyncConflict,
+  type DiskSnapshot,
+  type SyncConflict,
+} from "@/lib/storage/conflict";
+import {
+  chooseSaveTarget,
+  downloadTextFile,
   downloadVaultBytes,
+  loadFallbackVault,
   persistVault,
   targetFromHandle,
   type SaveTarget,
   type SelectedVault,
 } from "@/lib/storage/vault-storage";
+import { normalizeItem } from "@/lib/vault/items";
 
 const AUTO_LOCK_KEY = "azvault-autolock-minutes";
 export const DEFAULT_AUTO_LOCK_MINUTES = 5;
@@ -74,6 +93,16 @@ type VaultContextValue = {
   updateItem: (item: VaultItem) => void;
   deleteItem: (id: string) => void;
   toggleFavorite: (id: string) => void;
+  /** Appends parsed items from the import wizard and marks the vault dirty. */
+  importItems: (items: VaultItem[]) => number;
+  /** User-initiated plaintext export; caller must obtain explicit consent. */
+  exportPlaintext: (format: PlaintextFormat) => Promise<void>;
+  diskSnapshot: DiskSnapshot | null;
+  syncConflict: SyncConflict | null;
+  syncConflictError: string | null;
+  checkForSyncConflict: () => Promise<boolean>;
+  resolveSyncConflict: (action: "reload" | "copy") => Promise<void>;
+  clearSyncConflict: () => void;
   /** Session quick-unlock state (in-memory only; never persisted). */
   quickUnlockActive: boolean;
   pinLocked: boolean;
@@ -149,6 +178,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const [secondsUntilLock, setSecondsUntilLock] = useState(0);
   const [quickUnlockActive, setQuickUnlockActive] = useState(false);
   const [pinLocked, setPinLocked] = useState(false);
+  const [diskSnapshot, setDiskSnapshot] = useState<DiskSnapshot | null>(null);
+  const [syncConflict, setSyncConflict] = useState<SyncConflict | null>(null);
+  const [syncConflictError, setSyncConflictError] = useState<string | null>(
+    null,
+  );
 
   // Secrets live only in refs so React never renders or serialises them.
   const keyRef = useRef<Uint8Array | null>(null);
@@ -162,6 +196,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const pinHashRef = useRef<Uint8Array | null>(null);
   const pinSaltRef = useRef<Uint8Array | null>(null);
   const quickUnlockRef = useRef(false);
+  const snapshotRef = useRef<DiskSnapshot | null>(null);
+  const conflictRef = useRef<SyncConflict | null>(null);
+  const persistedRef = useRef(false);
 
   useEffect(() => {
     statusRef.current = status;
@@ -178,6 +215,54 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
   const setAutoLockMinutes = useCallback((minutes: number) => {
     setAutoLockMinutesState(clampMinutes(minutes));
+  }, []);
+
+  const setSnapshot = useCallback((snapshot: DiskSnapshot | null) => {
+    snapshotRef.current = snapshot;
+    setDiskSnapshot(snapshot);
+  }, []);
+
+  const clearConflict = useCallback(() => {
+    conflictRef.current = null;
+    setSyncConflict(null);
+    setSyncConflictError(null);
+  }, []);
+
+  /**
+   * Reads the vault file currently on disk / in IndexedDB. `comparable` is
+   * false for one-off uploads that are not backed by a re-readable location, so
+   * the conflict guard never blocks their first explicit save.
+   */
+  const readCurrentDisk = useCallback(async (): Promise<{
+    comparable: boolean;
+    bytes: Uint8Array | null;
+    snapshot: DiskSnapshot | null;
+  }> => {
+    if (handleRef.current) {
+      const file = await handleRef.current.getFile();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return {
+        comparable: true,
+        bytes,
+        snapshot: await createDiskSnapshot(bytes, file.lastModified),
+      };
+    }
+    if (!persistedRef.current) {
+      return { comparable: false, bytes: null, snapshot: null };
+    }
+    const record = await loadFallbackVault();
+    if (!record) {
+      return { comparable: true, bytes: null, snapshot: null };
+    }
+    const bytes = new Uint8Array(record.bytes);
+    return {
+      comparable: true,
+      bytes,
+      snapshot: await createDiskSnapshot(
+        bytes,
+        record.lastModified ?? Date.now(),
+      ),
+    };
   }, []);
 
   const clearQuickUnlock = useCallback(() => {
@@ -200,7 +285,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     setStatus("locked");
     setSecondsUntilLock(0);
     clearQuickUnlock();
-  }, [clearQuickUnlock]);
+    setSnapshot(null);
+    clearConflict();
+    persistedRef.current = false;
+  }, [clearQuickUnlock, setSnapshot, clearConflict]);
 
   /** Auto-lock: keep the session key in memory but gate it behind the PIN. */
   const softLockVault = useCallback(() => {
@@ -274,6 +362,16 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         const bytes = serializeVaultBytes(file);
         await persistVault(input.target, bytes);
 
+        let snapshot = await createDiskSnapshot(bytes, Date.now());
+        if (input.target.kind === "fs") {
+          try {
+            const onDisk = await input.target.handle.getFile();
+            snapshot = await createDiskSnapshot(bytes, onDisk.lastModified);
+          } catch {
+            /* keep the freshly computed snapshot */
+          }
+        }
+
         zeroize(keyRef.current);
         keyRef.current = key;
         pendingKey = null;
@@ -282,6 +380,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           input.target.kind === "fs" ? input.target.handle : null;
         payloadRef.current = newPayload;
         fileNameRef.current = input.target.name;
+        persistedRef.current = true;
 
         setFileName(input.target.name);
         setStorageMode(input.target.kind);
@@ -290,6 +389,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         setDirty(false);
         setStatus("unlocked");
         lastActivityRef.current = Date.now();
+        setSnapshot(snapshot);
+        clearConflict();
       } catch (error) {
         zeroize(pendingKey);
         throw error;
@@ -297,7 +398,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [],
+    [setSnapshot, clearConflict],
   );
 
   const unlockVault = useCallback(async (input: UnlockVaultInput) => {
@@ -314,6 +415,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       handleRef.current = input.source.handle ?? null;
       payloadRef.current = unlocked;
       fileNameRef.current = input.source.name;
+      persistedRef.current =
+        input.source.persisted ?? input.source.mode === "fs";
+
+      const snapshot = await createDiskSnapshot(
+        input.source.bytes,
+        input.source.lastModified ?? Date.now(),
+      );
 
       setFileName(input.source.name);
       setStorageMode(input.source.mode);
@@ -322,10 +430,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       setDirty(false);
       setStatus("unlocked");
       lastActivityRef.current = Date.now();
+      setSnapshot(snapshot);
+      clearConflict();
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [setSnapshot, clearConflict]);
 
   const saveVault = useCallback(async () => {
     const key = keyRef.current;
@@ -336,6 +446,32 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       throw new Error("Vault belum terbuka.");
     }
 
+    // Re-read the file and refuse to write if another device changed it.
+    let current: {
+      comparable: boolean;
+      bytes: Uint8Array | null;
+      snapshot: DiskSnapshot | null;
+    };
+    try {
+      current = await readCurrentDisk();
+    } catch {
+      throw new Error(
+        "Tidak bisa memeriksa file di disk. Penyimpanan dibatalkan agar data tidak tertimpa.",
+      );
+    }
+
+    if (current.comparable && snapshotRef.current) {
+      const decision = decideSave(snapshotRef.current, current.snapshot);
+      if (decision.kind === "conflict") {
+        conflictRef.current = decision.conflict;
+        setSyncConflict(decision.conflict);
+        setSyncConflictError(null);
+        throw new Error(
+          "Konflik sync terdeteksi. Pilih Muat Ulang atau Simpan Salinan Konflik sebelum menyimpan.",
+        );
+      }
+    }
+
     const bytes = serializeVaultBytes(
       encryptPayload(currentPayload, key, currentKdf),
     );
@@ -343,9 +479,23 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       await persistVault(targetFromHandle(handleRef.current), bytes);
     } else {
       await persistVault({ kind: "fallback", name }, bytes);
+      persistedRef.current = true;
     }
+
+    let snapshot = await createDiskSnapshot(bytes, Date.now());
+    if (handleRef.current) {
+      try {
+        const onDisk = await handleRef.current.getFile();
+        snapshot = await createDiskSnapshot(bytes, onDisk.lastModified);
+      } catch {
+        /* keep the freshly computed snapshot */
+      }
+    }
+
+    setSnapshot(snapshot);
+    clearConflict();
     setDirty(false);
-  }, []);
+  }, [readCurrentDisk, setSnapshot, clearConflict]);
 
   const commitItems = useCallback((items: VaultItem[]) => {
     const current = payloadRef.current;
@@ -412,6 +562,142 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     },
     [commitItems],
   );
+
+  const importItems = useCallback(
+    (incoming: VaultItem[]) => {
+      const current = payloadRef.current;
+      if (!current || incoming.length === 0) return 0;
+      const prepared = incoming.map((item) => normalizeItem(item));
+      commitItems([...prepared, ...current.items]);
+      return prepared.length;
+    },
+    [commitItems],
+  );
+
+  const exportPlaintext = useCallback(async (format: PlaintextFormat) => {
+    const current = payloadRef.current;
+    if (!current) throw new Error("Vault belum terbuka.");
+    const base = exportBaseName(fileNameRef.current);
+    if (format === "json") {
+      downloadTextFile(
+        `${base}.json`,
+        plaintextExportJson(current),
+        "application/json;charset=utf-8",
+      );
+      return;
+    }
+    downloadTextFile(
+      `${base}.csv`,
+      plaintextExportCsv(current.items),
+      "text/csv;charset=utf-8",
+    );
+  }, []);
+
+  const checkForSyncConflict = useCallback(async () => {
+    const baseline = snapshotRef.current;
+    if (!baseline) return false;
+
+    let current: {
+      comparable: boolean;
+      bytes: Uint8Array | null;
+      snapshot: DiskSnapshot | null;
+    };
+    try {
+      current = await readCurrentDisk();
+    } catch (error) {
+      setSyncConflictError(
+        error instanceof Error
+          ? error.message
+          : "Gagal membaca file vault di disk.",
+      );
+      return false;
+    }
+
+    if (!current.comparable) return false;
+
+    const state = detectSyncConflict(baseline, current.snapshot);
+    if (state.status === "conflict") {
+      conflictRef.current = state.conflict;
+      setSyncConflict(state.conflict);
+      setSyncConflictError(null);
+      return true;
+    }
+    return false;
+  }, [readCurrentDisk]);
+
+  const resolveSyncConflict = useCallback(
+    async (action: "reload" | "copy") => {
+      if (!conflictRef.current) return;
+      setBusy(true);
+      setSyncConflictError(null);
+      try {
+        if (action === "reload") {
+          const current = await readCurrentDisk();
+          if (!current.comparable || !current.bytes || !current.snapshot) {
+            throw new Error("File terbaru tidak ditemukan di disk.");
+          }
+          const key = keyRef.current;
+          if (!key) {
+            throw new Error(
+              "Vault sudah terkunci. Buka ulang dengan Master Password.",
+            );
+          }
+          const { payload: reloaded, file } = decryptPayloadWithKey(
+            current.bytes,
+            key,
+          );
+          kdfRef.current = file.kdf;
+          payloadRef.current = reloaded;
+          setKdf(file.kdf);
+          setPayload(reloaded);
+          setSnapshot(current.snapshot);
+          setDirty(false);
+          clearConflict();
+          lastActivityRef.current = Date.now();
+          return;
+        }
+
+        const key = keyRef.current;
+        const kdf = kdfRef.current;
+        const payload = payloadRef.current;
+        const name = fileNameRef.current;
+        if (!key || !kdf || !payload || !name) {
+          throw new Error("Vault belum terbuka.");
+        }
+        const bytes = serializeVaultBytes(encryptPayload(payload, key, kdf));
+        const targetName = conflictCopyName(name);
+
+        if (handleRef.current) {
+          const target = await chooseSaveTarget(targetName);
+          if (!target) return; // picker cancelled; keep the modal open
+          await persistVault(target, bytes, { remember: false });
+        } else {
+          // Never overwrite the fallback record with the conflict copy.
+          downloadVaultBytes(targetName, bytes);
+        }
+
+        const current = await readCurrentDisk();
+        if (current.comparable) {
+          setSnapshot(current.snapshot);
+        }
+        clearConflict();
+        setDirty(true);
+      } catch (error) {
+        setSyncConflictError(
+          error instanceof Error
+            ? error.message
+            : "Gagal menyelesaikan konflik sync.",
+        );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [readCurrentDisk, setSnapshot, clearConflict],
+  );
+
+  const clearSyncConflict = useCallback(() => {
+    clearConflict();
+  }, [clearConflict]);
 
   const downloadCurrentVault = useCallback(async () => {
     const key = keyRef.current;
@@ -514,6 +800,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       updateItem,
       deleteItem,
       toggleFavorite,
+      importItems,
+      exportPlaintext,
+      diskSnapshot,
+      syncConflict,
+      syncConflictError,
+      checkForSyncConflict,
+      resolveSyncConflict,
+      clearSyncConflict,
       quickUnlockActive,
       pinLocked,
       enableQuickUnlock,
@@ -540,6 +834,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       updateItem,
       deleteItem,
       toggleFavorite,
+      importItems,
+      exportPlaintext,
+      diskSnapshot,
+      syncConflict,
+      syncConflictError,
+      checkForSyncConflict,
+      resolveSyncConflict,
+      clearSyncConflict,
       quickUnlockActive,
       pinLocked,
       enableQuickUnlock,

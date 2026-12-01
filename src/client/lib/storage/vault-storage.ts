@@ -25,6 +25,8 @@ export type SelectedVault = {
   bytes: Uint8Array;
   handle?: FsHandle;
   lastModified?: number;
+  /** True when the bytes came from a file/record we can re-read later. */
+  persisted?: boolean;
 };
 
 export function targetFromHandle(handle: FsHandle): SaveTarget {
@@ -54,7 +56,7 @@ export async function chooseExistingVault(): Promise<SelectedVault | null> {
   }
 
   const { bytes, name, lastModified } = await readHandleFile(handle);
-  return { mode: "fs", name, bytes, handle, lastModified };
+  return { mode: "fs", name, bytes, handle, lastModified, persisted: true };
 }
 
 /** Fallback for browsers without the File System Access API. */
@@ -65,6 +67,7 @@ export async function readUploadedFile(file: File): Promise<SelectedVault> {
     name: file.name,
     bytes: new Uint8Array(buffer),
     lastModified: file.lastModified,
+    persisted: false,
   };
 }
 
@@ -74,20 +77,23 @@ export async function reopenRememberedVault(): Promise<SelectedVault | null> {
   if (!handle) return null;
   if (!(await ensureHandlePermission(handle, "read"))) return null;
   const { bytes, name, lastModified } = await readHandleFile(handle);
-  return { mode: "fs", name, bytes, handle, lastModified };
+  return { mode: "fs", name, bytes, handle, lastModified, persisted: true };
 }
 
 /** Persists encrypted bytes to the chosen target. */
 export async function persistVault(
   target: SaveTarget,
   bytes: Uint8Array,
+  options: { remember?: boolean } = {},
 ): Promise<void> {
   if (target.kind === "fs") {
     if (!(await ensureHandlePermission(target.handle, "readwrite"))) {
       throw new Error("Izin tulis file ditolak.");
     }
     await writeHandleFile(target.handle, bytes);
-    await rememberHandle(target.handle);
+    if (options.remember !== false) {
+      await rememberHandle(target.handle);
+    }
     return;
   }
 
@@ -114,6 +120,25 @@ export function downloadVaultBytes(name: string, bytes: Uint8Array): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
+/** Triggers a user-initiated plaintext download (JSON/CSV export). */
+export function downloadTextFile(
+  name: string,
+  text: string,
+  mime = "text/plain;charset=utf-8",
+): void {
+  if (typeof document === "undefined") return;
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
 export async function loadFallbackVault(): Promise<SelectedVault | null> {
   try {
     const record = await getRecord<{
@@ -127,6 +152,7 @@ export async function loadFallbackVault(): Promise<SelectedVault | null> {
       name: record.name,
       bytes: new Uint8Array(record.bytes),
       lastModified: record.updatedAt,
+      persisted: true,
     };
   } catch {
     return null;

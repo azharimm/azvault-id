@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Clock,
   Download,
   FileText,
@@ -46,6 +47,7 @@ export function SidebarNav({
   counts,
   onOpenNew,
   onNavigate,
+  onOpenImportExport,
 }: {
   type: NavFilter;
   onTypeChange: (value: NavFilter) => void;
@@ -55,6 +57,7 @@ export function SidebarNav({
   counts: Record<NavFilter, number>;
   onOpenNew: () => void;
   onNavigate?: () => void;
+  onOpenImportExport: () => void;
 }) {
   const {
     autoLockMinutes,
@@ -188,6 +191,14 @@ export function SidebarNav({
           >
             {quickUnlockActive ? "Aktif" : "Nonaktif"}
           </span>
+        </button>
+        <button
+          type="button"
+          onClick={onOpenImportExport}
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-paper-muted transition-colors hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
+        >
+          <ArrowLeftRight className="size-3.5" />
+          Import / Export
         </button>
         <button
           type="button"
