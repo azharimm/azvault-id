@@ -5,6 +5,7 @@ import {
   KeyRound,
   LayoutList,
   Loader2,
+  LockKeyhole,
   Plus,
   Server,
   Star,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { QuickUnlockDialog } from "@/components/workspace/quick-unlock-dialog";
 import { Button } from "@/components/ui/button";
 import type { ItemType } from "@/lib/crypto/types";
 import {
@@ -58,8 +60,10 @@ export function SidebarNav({
     autoLockMinutes,
     setAutoLockMinutes,
     downloadCurrentVault,
+    quickUnlockActive,
   } = useVault();
   const [downloading, setDownloading] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -169,6 +173,24 @@ export function SidebarNav({
         </label>
         <button
           type="button"
+          onClick={() => setPinOpen(true)}
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-paper-muted transition-colors hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
+        >
+          <LockKeyhole className="size-3.5" />
+          Quick Unlock PIN
+          <span
+            className={cn(
+              "ml-auto rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
+              quickUnlockActive
+                ? "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-500"
+                : "bg-paper-rail text-paper-muted dark:bg-vault-rail dark:text-vault-muted",
+            )}
+          >
+            {quickUnlockActive ? "Aktif" : "Nonaktif"}
+          </span>
+        </button>
+        <button
+          type="button"
           onClick={handleDownload}
           disabled={downloading}
           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-paper-muted transition-colors hover:bg-paper-rail hover:text-paper-ink disabled:opacity-60 dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
@@ -181,6 +203,8 @@ export function SidebarNav({
           Unduh salinan .vault
         </button>
       </div>
+
+      <QuickUnlockDialog open={pinOpen} onClose={() => setPinOpen(false)} />
     </nav>
   );
 }

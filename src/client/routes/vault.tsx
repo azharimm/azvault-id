@@ -9,6 +9,7 @@ import {
   HardDrive,
   KeyRound,
   Loader2,
+  LockKeyhole,
   ShieldCheck,
   Upload,
 } from "lucide-react";
@@ -62,13 +63,114 @@ function VaultPage() {
 }
 
 function VaultApp() {
-  const { status } = useVault();
-  return status === "unlocked" ? (
-    <ClipboardProvider>
-      <Workspace />
-    </ClipboardProvider>
-  ) : (
-    <AuthView />
+  const { status, pinLocked } = useVault();
+  if (status === "unlocked") {
+    return (
+      <ClipboardProvider>
+        <Workspace />
+      </ClipboardProvider>
+    );
+  }
+  if (pinLocked) return <PinUnlockView />;
+  return <AuthView />;
+}
+
+function PinUnlockView() {
+  const { fileName, unlockWithPin, lockVault } = useVault();
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const submit = async () => {
+    if (pin.length < 4 || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const ok = await unlockWithPin(pin);
+      if (!ok) {
+        setError("PIN salah.");
+        setPin("");
+        inputRef.current?.focus();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-paper-bg px-4 py-10 dark:bg-vault-bg">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <Logo className="size-14" />
+          <h1 className="mt-3 text-xl font-bold tracking-tight">
+            Vault terkunci
+          </h1>
+          <p className="mt-1 text-xs text-paper-muted dark:text-vault-muted">
+            {fileName ?? "Vault"} · Quick Unlock aktif untuk sesi ini
+          </p>
+        </div>
+
+        <form
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            void submit();
+          }}
+          className="rounded-2xl border border-paper-border bg-paper-card p-5 shadow-sm dark:border-vault-border dark:bg-vault-card"
+        >
+          <label className="block">
+            <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
+              <LockKeyhole className="size-3.5" />
+              PIN
+            </span>
+            <input
+              ref={inputRef}
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              value={pin}
+              onChange={(event) =>
+                setPin(event.target.value.replace(/\D/g, "").slice(0, 8))
+              }
+              placeholder="••••"
+              aria-label="PIN"
+              className={cn(
+                INPUT_CLASS,
+                "mono-tabular text-center text-xl tracking-[0.5em]",
+              )}
+            />
+          </label>
+
+          {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+          <Button
+            type="submit"
+            className="mt-3 w-full"
+            disabled={pin.length < 4 || busy}
+          >
+            {busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}
+            Buka dengan PIN
+          </Button>
+
+          <button
+            type="button"
+            onClick={lockVault}
+            className="mt-3 w-full text-center text-[11px] font-medium text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
+          >
+            Lupakan PIN &amp; gunakan Master Password
+          </button>
+        </form>
+
+        <div className="mt-4 flex items-center justify-center gap-2 text-[11px] text-paper-muted dark:text-vault-muted">
+          <ShieldCheck className="size-3.5" />
+          PIN hanya di memori perangkat ini
+        </div>
+      </div>
+    </main>
   );
 }
 

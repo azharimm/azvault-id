@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
   Clock,
   Command,
+  Dices,
   FileLock2,
   Loader2,
   Lock,
@@ -30,11 +31,13 @@ export function TopBar({
   onOpenNew,
   onOpenDrawer,
   onLock,
+  onOpenGenerator,
 }: {
   onOpenPalette: () => void;
   onOpenNew: () => void;
   onOpenDrawer: () => void;
   onLock: () => void;
+  onOpenGenerator: () => void;
 }) {
   const {
     fileName,
@@ -144,6 +147,16 @@ export function TopBar({
         <span className="hidden sm:inline-flex">
           <ThemeToggle />
         </span>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onOpenGenerator}
+          title="Generator password"
+          aria-label="Generator password"
+        >
+          <Dices />
+        </Button>
 
         <Button
           variant="outline"

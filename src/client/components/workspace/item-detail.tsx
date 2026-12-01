@@ -14,6 +14,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { SecretText } from "@/components/workspace/secret-text";
+import { TotpCodeView } from "@/components/workspace/totp-code";
 import { Button } from "@/components/ui/button";
 import type { VaultItem } from "@/lib/crypto/types";
 import { useClipboard } from "@/lib/vault/clipboard";
@@ -290,16 +291,32 @@ export function ItemDetail({
             ) : null}
 
             {item.totpSecret ? (
-              <DetailSection label="2FA Secret">
-                <RevealRow
-                  label="Secret"
-                  value={item.totpSecret}
-                  revealed={!!revealed.totp}
-                  onToggleReveal={() => toggle("totp")}
-                />
-                <p className="mt-1.5 text-[10px] text-paper-muted dark:text-vault-muted">
-                  Kode TOTP otomatis (RFC 6238) tersedia di Phase 4.
-                </p>
+              <DetailSection
+                label="Authenticator (TOTP)"
+                action={
+                  <button
+                    type="button"
+                    onClick={() => toggle("totp")}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-500"
+                  >
+                    {revealed.totp ? (
+                      <>
+                        <EyeOff className="size-3" /> Sembunyikan secret
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="size-3" /> Lihat secret
+                      </>
+                    )}
+                  </button>
+                }
+              >
+                <TotpCodeView secret={item.totpSecret} />
+                {revealed.totp ? (
+                  <p className="mono-tabular mt-1.5 break-all text-[10px] text-paper-muted dark:text-vault-muted">
+                    Secret: {item.totpSecret}
+                  </p>
+                ) : null}
               </DetailSection>
             ) : null}
 

@@ -1,4 +1,5 @@
 import {
+  Dices,
   FileText,
   KeyRound,
   Plus,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { GeneratorDialog } from "@/components/workspace/generator-dialog";
 import { Button } from "@/components/ui/button";
 import type {
   ItemType,
@@ -80,6 +82,7 @@ export function ItemForm({
     (initial?.tags ?? []).join(", "),
   );
   const [error, setError] = useState<string | null>(null);
+  const [genOpen, setGenOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -246,19 +249,33 @@ export function ItemForm({
                 </Field>
               </div>
               <Field label="Password">
-                <input
-                  type="text"
-                  value={item.password}
-                  onChange={(event) =>
-                    setItem({ ...item, password: event.target.value })
-                  }
-                  placeholder="Password akun"
-                  className={cn(INPUT_CLASS, "mono-tabular")}
-                  autoComplete="new-password"
-                  spellCheck={false}
-                />
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={item.password}
+                    onChange={(event) =>
+                      setItem({ ...item, password: event.target.value })
+                    }
+                    placeholder="Password akun"
+                    className={cn(INPUT_CLASS, "mono-tabular flex-1")}
+                    autoComplete="new-password"
+                    spellCheck={false}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setGenOpen(true)}
+                    aria-label="Generate password"
+                    title="Generate password"
+                    className="shrink-0 rounded-lg border border-paper-border p-2 text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink"
+                  >
+                    <Dices className="size-4" />
+                  </button>
+                </div>
               </Field>
-              <Field label="2FA Secret (opsional)" hint="Base32 secret untuk TOTP">
+              <Field
+                label="2FA Secret (opsional)"
+                hint="Base32 atau tempel URI otpauth://totp/..."
+              >
                 <input
                   type="text"
                   value={item.totpSecret ?? ""}
@@ -438,6 +455,16 @@ export function ItemForm({
           </Button>
         </div>
       </div>
+
+      <GeneratorDialog
+        open={genOpen}
+        onClose={() => setGenOpen(false)}
+        onUse={(value) =>
+          setItem((current) =>
+            current.type === "login" ? { ...current, password: value } : current,
+          )
+        }
+      />
     </div>
   );
 }

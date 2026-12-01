@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { zeroize } from "@/lib/crypto/bytes";
+import { randomBytes, utf8Encode, zeroize } from "@/lib/crypto/bytes";
 import {
   createVault as createVaultDocument,
   encryptPayload,
@@ -35,6 +35,10 @@ const AUTO_LOCK_KEY = "azvault-autolock-minutes";
 export const DEFAULT_AUTO_LOCK_MINUTES = 5;
 export const MIN_AUTO_LOCK_MINUTES = 1;
 export const MAX_AUTO_LOCK_MINUTES = 30;
+
+export const MIN_QUICK_PIN_DIGITS = 4;
+export const MAX_QUICK_PIN_DIGITS = 8;
+const PIN_PBKDF2_ITERATIONS = 100_000;
 
 export type VaultStatus = "locked" | "unlocked";
 export type StorageMode = "fs" | "fallback";
@@ -70,9 +74,48 @@ type VaultContextValue = {
   updateItem: (item: VaultItem) => void;
   deleteItem: (id: string) => void;
   toggleFavorite: (id: string) => void;
+  /** Session quick-unlock state (in-memory only; never persisted). */
+  quickUnlockActive: boolean;
+  pinLocked: boolean;
+  enableQuickUnlock: (pin: string) => Promise<void>;
+  disableQuickUnlock: () => void;
+  unlockWithPin: (pin: string) => Promise<boolean>;
 };
 
 const VaultContext = createContext<VaultContextValue | null>(null);
+
+async function derivePinHash(
+  pin: string,
+  salt: Uint8Array,
+): Promise<Uint8Array> {
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    utf8Encode(pin) as BufferSource,
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: salt as BufferSource,
+      iterations: PIN_PBKDF2_ITERATIONS,
+      hash: "SHA-256",
+    },
+    baseKey,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    diff |= a[index] ^ b[index];
+  }
+  return diff === 0;
+}
 
 function clampMinutes(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_AUTO_LOCK_MINUTES;
@@ -104,6 +147,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     loadAutoLockMinutes(),
   );
   const [secondsUntilLock, setSecondsUntilLock] = useState(0);
+  const [quickUnlockActive, setQuickUnlockActive] = useState(false);
+  const [pinLocked, setPinLocked] = useState(false);
 
   // Secrets live only in refs so React never renders or serialises them.
   const keyRef = useRef<Uint8Array | null>(null);
@@ -114,6 +159,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const lastActivityRef = useRef(Date.now());
   const statusRef = useRef<VaultStatus>("locked");
   const autoLockRef = useRef(autoLockMinutes);
+  const pinHashRef = useRef<Uint8Array | null>(null);
+  const pinSaltRef = useRef<Uint8Array | null>(null);
+  const quickUnlockRef = useRef(false);
 
   useEffect(() => {
     statusRef.current = status;
@@ -132,6 +180,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     setAutoLockMinutesState(clampMinutes(minutes));
   }, []);
 
+  const clearQuickUnlock = useCallback(() => {
+    zeroize(pinHashRef.current ?? undefined, pinSaltRef.current ?? undefined);
+    pinHashRef.current = null;
+    pinSaltRef.current = null;
+    quickUnlockRef.current = false;
+    setQuickUnlockActive(false);
+    setPinLocked(false);
+  }, []);
+
   const lockVault = useCallback(() => {
     zeroize(keyRef.current);
     keyRef.current = null;
@@ -142,6 +199,62 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     setDirty(false);
     setStatus("locked");
     setSecondsUntilLock(0);
+    clearQuickUnlock();
+  }, [clearQuickUnlock]);
+
+  /** Auto-lock: keep the session key in memory but gate it behind the PIN. */
+  const softLockVault = useCallback(() => {
+    if (!keyRef.current || !payloadRef.current) {
+      lockVault();
+      return;
+    }
+    setPayload(null);
+    setStatus("locked");
+    setPinLocked(true);
+    setSecondsUntilLock(0);
+  }, [lockVault]);
+
+  const enableQuickUnlock = useCallback(async (pin: string) => {
+    if (!keyRef.current) throw new Error("Vault belum terbuka.");
+    const digits = pin.trim();
+    if (!/^\d+$/.test(digits)) {
+      throw new Error("PIN hanya boleh angka.");
+    }
+    if (
+      digits.length < MIN_QUICK_PIN_DIGITS ||
+      digits.length > MAX_QUICK_PIN_DIGITS
+    ) {
+      throw new Error(
+        `PIN harus ${MIN_QUICK_PIN_DIGITS}–${MAX_QUICK_PIN_DIGITS} digit.`,
+      );
+    }
+    const salt = randomBytes(16);
+    const hash = await derivePinHash(digits, salt);
+    zeroize(pinHashRef.current ?? undefined, pinSaltRef.current ?? undefined);
+    pinSaltRef.current = salt;
+    pinHashRef.current = hash;
+    quickUnlockRef.current = true;
+    setQuickUnlockActive(true);
+  }, []);
+
+  const disableQuickUnlock = useCallback(() => {
+    clearQuickUnlock();
+  }, [clearQuickUnlock]);
+
+  const unlockWithPin = useCallback(async (pin: string) => {
+    const stored = pinHashRef.current;
+    const salt = pinSaltRef.current;
+    const retainedPayload = payloadRef.current;
+    if (!stored || !salt || !retainedPayload) return false;
+    const candidate = await derivePinHash(pin.trim(), salt);
+    const matches = timingSafeEqual(candidate, stored);
+    zeroize(candidate);
+    if (!matches) return false;
+    setPayload(retainedPayload);
+    setStatus("unlocked");
+    setPinLocked(false);
+    lastActivityRef.current = Date.now();
+    return true;
   }, []);
 
   const createNewVault = useCallback(
@@ -350,12 +463,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         limit - (Date.now() - lastActivityRef.current),
       );
       setSecondsUntilLock(Math.ceil(remaining / 1000));
-      if (remaining <= 0) lockVault();
+      if (remaining <= 0) {
+        if (quickUnlockRef.current && keyRef.current) {
+          softLockVault();
+        } else {
+          lockVault();
+        }
+      }
     };
     tick();
     const interval = window.setInterval(tick, 1_000);
     return () => window.clearInterval(interval);
-  }, [status, lockVault]);
+  }, [status, lockVault, softLockVault]);
 
   // Cmd/Ctrl + L to lock immediately.
   useEffect(() => {
@@ -395,6 +514,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       updateItem,
       deleteItem,
       toggleFavorite,
+      quickUnlockActive,
+      pinLocked,
+      enableQuickUnlock,
+      disableQuickUnlock,
+      unlockWithPin,
     }),
     [
       status,
@@ -416,6 +540,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       updateItem,
       deleteItem,
       toggleFavorite,
+      quickUnlockActive,
+      pinLocked,
+      enableQuickUnlock,
+      disableQuickUnlock,
+      unlockWithPin,
     ],
   );
 

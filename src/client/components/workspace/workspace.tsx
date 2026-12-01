@@ -2,6 +2,7 @@ import { FileLock2, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { CommandPalette } from "@/components/workspace/command-palette";
+import { GeneratorDialog } from "@/components/workspace/generator-dialog";
 import { ItemDetail } from "@/components/workspace/item-detail";
 import { ItemForm } from "@/components/workspace/item-form";
 import { ItemList } from "@/components/workspace/item-list";
@@ -30,6 +31,7 @@ export function Workspace() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [genOpen, setGenOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const items = payload?.items ?? [];
@@ -139,6 +141,7 @@ export function Workspace() {
         onOpenNew={() => openCreate()}
         onOpenDrawer={() => setDrawerOpen(true)}
         onLock={requestLock}
+        onOpenGenerator={() => setGenOpen(true)}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -279,6 +282,8 @@ export function Workspace() {
           onSelect={openItem}
         />
       ) : null}
+
+      <GeneratorDialog open={genOpen} onClose={() => setGenOpen(false)} />
 
       {form ? (
         <ItemForm
