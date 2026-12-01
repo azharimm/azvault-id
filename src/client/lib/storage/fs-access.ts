@@ -1,0 +1,165 @@
+import { deleteRecord, getRecord, putRecord } from "./idb";
+
+/** File System Access API adapter (Chromium) with handle persistence in IDB. */
+
+const HANDLE_KEY = "current-vault-handle";
+
+export type FsWritable = {
+  write(data: Uint8Array | Blob | string): Promise<void>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
+};
+
+export type FsHandle = {
+  name: string;
+  getFile(): Promise<File>;
+  createWritable(options?: { keepExistingData?: boolean }): Promise<FsWritable>;
+  queryPermission?(descriptor?: { mode?: "read" | "readwrite" }): Promise<PermissionState>;
+  requestPermission?(descriptor?: { mode?: "read" | "readwrite" }): Promise<PermissionState>;
+};
+
+type PickerWindow = {
+  showOpenFilePicker?: (options?: {
+    multiple?: boolean;
+    excludeAcceptAllOption?: boolean;
+    types?: Array<{ description?: string; accept: Record<string, string[]> }>;
+  }) => Promise<FsHandle[]>;
+  showSaveFilePicker?: (options?: {
+    suggestedName?: string;
+    types?: Array<{ description?: string; accept: Record<string, string[]> }>;
+  }) => Promise<FsHandle>;
+};
+
+const VAULT_TYPES = [
+  {
+    description: "AzVault vault",
+    accept: { "application/json": [".vault"] },
+  },
+];
+
+function pickerWindow(): PickerWindow {
+  if (typeof window === "undefined") return {};
+  return window as unknown as PickerWindow;
+}
+
+function isAbort(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { name?: string }).name === "AbortError"
+  );
+}
+
+export function supportsFileSystemAccess(): boolean {
+  const w = pickerWindow();
+  return (
+    typeof w.showOpenFilePicker === "function" &&
+    typeof w.showSaveFilePicker === "function"
+  );
+}
+
+export async function pickSaveHandle(
+  suggestedName: string,
+): Promise<FsHandle | null> {
+  const w = pickerWindow();
+  if (!w.showSaveFilePicker) return null;
+  try {
+    return await w.showSaveFilePicker({ suggestedName, types: VAULT_TYPES });
+  } catch (error) {
+    if (isAbort(error)) return null;
+    throw error;
+  }
+}
+
+export async function pickOpenHandle(): Promise<FsHandle | null> {
+  const w = pickerWindow();
+  if (!w.showOpenFilePicker) return null;
+  try {
+    const handles = await w.showOpenFilePicker({
+      multiple: false,
+      excludeAcceptAllOption: true,
+      types: VAULT_TYPES,
+    });
+    return handles[0] ?? null;
+  } catch (error) {
+    if (isAbort(error)) return null;
+    throw error;
+  }
+}
+
+export async function ensureHandlePermission(
+  handle: FsHandle,
+  mode: "read" | "readwrite",
+): Promise<boolean> {
+  const descriptor = { mode };
+  try {
+    if (handle.queryPermission) {
+      const state = await handle.queryPermission(descriptor);
+      if (state === "granted") return true;
+    }
+    if (handle.requestPermission) {
+      const state = await handle.requestPermission(descriptor);
+      return state === "granted";
+    }
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+export type ReadVaultFile = {
+  bytes: Uint8Array;
+  name: string;
+  lastModified: number;
+  size: number;
+};
+
+export async function readHandleFile(handle: FsHandle): Promise<ReadVaultFile> {
+  const file = await handle.getFile();
+  const buffer = await file.arrayBuffer();
+  return {
+    bytes: new Uint8Array(buffer),
+    name: file.name || handle.name,
+    lastModified: file.lastModified,
+    size: file.size,
+  };
+}
+
+/** Atomic-ish save: write to the temp stream, then close() commits it. */
+export async function writeHandleFile(
+  handle: FsHandle,
+  bytes: Uint8Array,
+): Promise<void> {
+  const writable = await handle.createWritable();
+  try {
+    await writable.write(bytes);
+    await writable.close();
+  } catch (error) {
+    await writable.abort().catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function rememberHandle(handle: FsHandle): Promise<void> {
+  try {
+    await putRecord("handles", HANDLE_KEY, handle);
+  } catch {
+    /* handle persistence is a convenience, not required */
+  }
+}
+
+export async function recallHandle(): Promise<FsHandle | null> {
+  try {
+    return await getRecord<FsHandle>("handles", HANDLE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function forgetHandle(): Promise<void> {
+  try {
+    await deleteRecord("handles", HANDLE_KEY);
+  } catch {
+    /* ignore */
+  }
+}

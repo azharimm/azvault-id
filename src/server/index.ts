@@ -26,7 +26,10 @@ const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data:",
   "font-src 'self' https://fonts.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "script-src 'self'",
+  // Argon2id runs in a Web Worker and instantiates a WebAssembly module
+  // (hash-wasm). `'wasm-unsafe-eval'` permits exactly that and nothing else —
+  // it does not allow arbitrary JS `eval`, unlike `'unsafe-eval'`.
+  "script-src 'self' 'wasm-unsafe-eval'",
   "connect-src 'self'",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

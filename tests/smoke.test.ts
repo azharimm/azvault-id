@@ -58,6 +58,15 @@ describe("edge server", () => {
     expect(res.headers.get("x-frame-options")).toBe("DENY");
   });
 
+  test("CSP allows WebAssembly for Argon2id without allowing eval", async () => {
+    const res = await app.request("/healthz");
+    const csp = res.headers.get("content-security-policy") ?? "";
+    // hash-wasm instantiates a WASM module for Argon2id.
+    expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    // Never widen to full eval.
+    expect(csp).not.toContain("'unsafe-eval'");
+  });
+
   test("SPA fallback serves the shell only for extensionless 404s", async () => {
     const env = {
       ASSETS: {

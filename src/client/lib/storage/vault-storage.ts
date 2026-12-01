@@ -1,0 +1,134 @@
+import {
+  ensureHandlePermission,
+  pickOpenHandle,
+  pickSaveHandle,
+  readHandleFile,
+  recallHandle,
+  rememberHandle,
+  supportsFileSystemAccess,
+  writeHandleFile,
+  type FsHandle,
+} from "./fs-access";
+import { getRecord, putRecord } from "./idb";
+
+export { supportsFileSystemAccess };
+
+const FALLBACK_KEY = "last-vault";
+
+export type SaveTarget =
+  | { kind: "fs"; name: string; handle: FsHandle }
+  | { kind: "fallback"; name: string };
+
+export type SelectedVault = {
+  mode: "fs" | "fallback";
+  name: string;
+  bytes: Uint8Array;
+  handle?: FsHandle;
+  lastModified?: number;
+};
+
+export function targetFromHandle(handle: FsHandle): SaveTarget {
+  return { kind: "fs", name: handle.name, handle };
+}
+
+/** Picks where a new vault will be written (save picker, or browser fallback). */
+export async function chooseSaveTarget(
+  suggestedName: string,
+): Promise<SaveTarget | null> {
+  if (supportsFileSystemAccess()) {
+    const handle = await pickSaveHandle(suggestedName);
+    if (!handle) return null;
+    return { kind: "fs", name: handle.name, handle };
+  }
+  return { kind: "fallback", name: suggestedName };
+}
+
+/** Opens an existing `.vault` via the File System Access API, if available. */
+export async function chooseExistingVault(): Promise<SelectedVault | null> {
+  if (!supportsFileSystemAccess()) return null;
+
+  const handle = await pickOpenHandle();
+  if (!handle) return null;
+  if (!(await ensureHandlePermission(handle, "read"))) {
+    throw new Error("Izin baca file ditolak.");
+  }
+
+  const { bytes, name, lastModified } = await readHandleFile(handle);
+  return { mode: "fs", name, bytes, handle, lastModified };
+}
+
+/** Fallback for browsers without the File System Access API. */
+export async function readUploadedFile(file: File): Promise<SelectedVault> {
+  const buffer = await file.arrayBuffer();
+  return {
+    mode: "fallback",
+    name: file.name,
+    bytes: new Uint8Array(buffer),
+    lastModified: file.lastModified,
+  };
+}
+
+/** Re-opens the last granted handle (re-requesting permission on click). */
+export async function reopenRememberedVault(): Promise<SelectedVault | null> {
+  const handle = await recallHandle();
+  if (!handle) return null;
+  if (!(await ensureHandlePermission(handle, "read"))) return null;
+  const { bytes, name, lastModified } = await readHandleFile(handle);
+  return { mode: "fs", name, bytes, handle, lastModified };
+}
+
+/** Persists encrypted bytes to the chosen target. */
+export async function persistVault(
+  target: SaveTarget,
+  bytes: Uint8Array,
+): Promise<void> {
+  if (target.kind === "fs") {
+    if (!(await ensureHandlePermission(target.handle, "readwrite"))) {
+      throw new Error("Izin tulis file ditolak.");
+    }
+    await writeHandleFile(target.handle, bytes);
+    await rememberHandle(target.handle);
+    return;
+  }
+
+  await putRecord("files", FALLBACK_KEY, {
+    name: target.name,
+    bytes,
+    updatedAt: Date.now(),
+  });
+  downloadVaultBytes(target.name, bytes);
+}
+
+export function downloadVaultBytes(name: string, bytes: Uint8Array): void {
+  if (typeof document === "undefined") return;
+  const fileName = name.endsWith(".vault") ? name : `${name}.vault`;
+  const blob = new Blob([bytes as BlobPart], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+export async function loadFallbackVault(): Promise<SelectedVault | null> {
+  try {
+    const record = await getRecord<{
+      name: string;
+      bytes: Uint8Array;
+      updatedAt: number;
+    }>("files", FALLBACK_KEY);
+    if (!record) return null;
+    return {
+      mode: "fallback",
+      name: record.name,
+      bytes: new Uint8Array(record.bytes),
+      lastModified: record.updatedAt,
+    };
+  } catch {
+    return null;
+  }
+}
