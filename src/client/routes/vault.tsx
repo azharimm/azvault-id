@@ -26,7 +26,11 @@ import { BrandWordmark, Logo } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Workspace } from "@/components/workspace/workspace";
-import { VaultAuthError } from "@/lib/crypto/vault-codec";
+import {
+  parseVault,
+  VaultAuthError,
+  VaultFormatError,
+} from "@/lib/crypto/vault-codec";
 import { AttemptCooldown } from "@/lib/security/cooldown";
 import {
   MIN_MASTER_PASSWORD_LENGTH,
@@ -559,11 +563,19 @@ function UnlockForm() {
     if (!file) return;
     try {
       const picked = await readUploadedFile(file);
+      // Validate format upfront because the picker omits `accept` for Android/Drive compatibility.
+      parseVault(picked.bytes);
       setSource(picked);
       setPassword("");
       setError(null);
-    } catch {
-      setError("Gagal membaca file yang dipilih.");
+    } catch (caught) {
+      setSource(null);
+      setPassword("");
+      setError(
+        caught instanceof VaultFormatError
+          ? `File bukan .vault AzVault yang valid: ${caught.message}`
+          : "Gagal membaca file yang dipilih.",
+      );
     }
   };
 
@@ -600,7 +612,6 @@ function UnlockForm() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".vault,application/json"
         onChange={handleUpload}
         className="hidden"
       />
