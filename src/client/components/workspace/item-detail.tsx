@@ -17,12 +17,9 @@ import { SecretText } from "@/components/workspace/secret-text";
 import { TotpCodeView } from "@/components/workspace/totp-code";
 import { Button } from "@/components/ui/button";
 import type { VaultItem } from "@/lib/crypto/types";
+import { useI18n } from "@/lib/i18n";
 import { useClipboard } from "@/lib/vault/clipboard";
-import {
-  ENVIRONMENT_LABEL,
-  ITEM_TYPE_LABEL,
-  toEnvFile,
-} from "@/lib/vault/items";
+import { ENVIRONMENT_LABEL, toEnvFile } from "@/lib/vault/items";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICON = {
@@ -62,13 +59,17 @@ function RevealRow({
   value,
   revealed,
   onToggleReveal,
+  ariaLabelTarget,
 }: {
   label: string;
   value: string;
   revealed: boolean;
   onToggleReveal: () => void;
+  ariaLabelTarget?: string;
 }) {
+  const { t } = useI18n();
   const { copy } = useClipboard();
+  const targetName = label || ariaLabelTarget || t("itemDetail.valueFallback");
   return (
     <div className="flex items-center gap-2 rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 dark:border-vault-border dark:bg-vault-bg/50">
       <div className="min-w-0 flex-1">
@@ -86,16 +87,20 @@ function RevealRow({
       <button
         type="button"
         onClick={onToggleReveal}
-        aria-label={revealed ? `Sembunyikan ${label}` : `Tampilkan ${label}`}
+        aria-label={
+          revealed
+            ? t("itemDetail.hideLabelAria", { label: targetName })
+            : t("itemDetail.showLabelAria", { label: targetName })
+        }
         className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
       >
         {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
       </button>
       <button
         type="button"
-        onClick={() => void copy(label || "Value", value)}
+        onClick={() => void copy(targetName, value)}
         className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-        aria-label={`Salin ${label || "value"}`}
+        aria-label={t("itemDetail.copyLabelAria", { label: targetName })}
       >
         <KeyRound className="size-3.5" />
       </button>
@@ -116,6 +121,7 @@ export function ItemDetail({
   onToggleFavorite: () => void;
   onClose: () => void;
 }) {
+  const { t, locale } = useI18n();
   const { copy } = useClipboard();
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -129,6 +135,12 @@ export function ItemDetail({
     setRevealed((current) => ({ ...current, [key]: !current[key] }));
 
   const Icon = TYPE_ICON[item.type];
+  const typeLabel =
+    item.type === "login"
+      ? t("itemType.login")
+      : item.type === "api_secret"
+        ? t("itemType.api_secret")
+        : t("itemType.secure_note");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-paper-bg dark:bg-vault-bg">
@@ -136,7 +148,7 @@ export function ItemDetail({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Kembali ke daftar"
+          aria-label={t("itemDetail.backAria")}
           className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink lg:hidden dark:text-vault-muted dark:hover:text-vault-ink"
         >
           <ArrowLeft className="size-4" />
@@ -154,7 +166,11 @@ export function ItemDetail({
             <button
               type="button"
               onClick={onToggleFavorite}
-              aria-label={item.favorite ? "Hapus dari favorit" : "Tandai favorit"}
+              aria-label={
+                item.favorite
+                  ? t("itemDetail.removeFavAria")
+                  : t("itemDetail.addFavAria")
+              }
               className="rounded p-1 text-paper-muted hover:text-brass-600 dark:text-vault-muted dark:hover:text-brass-400"
             >
               <Star
@@ -166,7 +182,7 @@ export function ItemDetail({
             </button>
           </div>
           <p className="mt-0.5 text-[11px] text-paper-muted dark:text-vault-muted">
-            {ITEM_TYPE_LABEL[item.type]}
+            {typeLabel}
             {item.type === "api_secret" && item.environment
               ? ` · ${ENVIRONMENT_LABEL[item.environment]}`
               : ""}
@@ -188,7 +204,7 @@ export function ItemDetail({
         <div className="flex shrink-0 items-center gap-1">
           <Button variant="outline" size="sm" onClick={onEdit}>
             <Pencil />
-            <span className="hidden sm:inline">Edit</span>
+            <span className="hidden sm:inline">{t("common.edit")}</span>
           </Button>
           <Button
             variant="ghost"
@@ -203,21 +219,21 @@ export function ItemDetail({
 
       {confirmDelete ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-500/30 bg-red-50 px-4 py-2.5 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
-          <span>Hapus item ini? Tindakan ini mengubah vault kamu.</span>
+          <span>{t("itemDetail.deleteConfirm")}</span>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setConfirmDelete(false)}
               className="rounded-md px-2 py-1 font-medium hover:bg-white/60 dark:hover:bg-black/20"
             >
-              Batal
+              {t("common.cancel")}
             </button>
             <button
               type="button"
               onClick={onDelete}
               className="rounded-md bg-red-600 px-2.5 py-1 font-semibold text-white hover:bg-red-700"
             >
-              Ya, hapus
+              {t("itemDetail.deleteConfirmYes")}
             </button>
           </div>
         </div>
@@ -227,16 +243,18 @@ export function ItemDetail({
         {item.type === "login" ? (
           <>
             {item.username ? (
-              <DetailSection label="Username / Email">
+              <DetailSection label={t("itemDetail.usernameEmail")}>
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 dark:border-vault-border dark:bg-vault-bg/50">
                   <span className="mono-tabular truncate text-sm">
                     {item.username}
                   </span>
                   <button
                     type="button"
-                    onClick={() => void copy("Username", item.username ?? "")}
+                    onClick={() =>
+                      void copy(t("itemDetail.username"), item.username ?? "")
+                    }
                     className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-                    aria-label="Salin username"
+                    aria-label={t("itemDetail.copyUsernameAria")}
                   >
                     <KeyRound className="size-3.5" />
                   </button>
@@ -246,7 +264,7 @@ export function ItemDetail({
 
             {item.password ? (
               <DetailSection
-                label="Password"
+                label={t("itemDetail.password")}
                 action={
                   <button
                     type="button"
@@ -255,11 +273,11 @@ export function ItemDetail({
                   >
                     {revealed.password ? (
                       <>
-                        <EyeOff className="size-3" /> Sembunyikan
+                        <EyeOff className="size-3" /> {t("common.hide")}
                       </>
                     ) : (
                       <>
-                        <Eye className="size-3" /> Tampilkan
+                        <Eye className="size-3" /> {t("common.show")}
                       </>
                     )}
                   </button>
@@ -267,6 +285,7 @@ export function ItemDetail({
               >
                 <RevealRow
                   label=""
+                  ariaLabelTarget={t("itemDetail.password")}
                   value={item.password}
                   revealed={!!revealed.password}
                   onToggleReveal={() => toggle("password")}
@@ -275,7 +294,7 @@ export function ItemDetail({
             ) : null}
 
             {item.url ? (
-              <DetailSection label="URL">
+              <DetailSection label={t("itemDetail.url")}>
                 <div className="flex items-center gap-2 rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 dark:border-vault-border dark:bg-vault-bg/50">
                   <a
                     href={safeHref(item.url)}
@@ -292,7 +311,7 @@ export function ItemDetail({
 
             {item.totpSecret ? (
               <DetailSection
-                label="Authenticator (TOTP)"
+                label={t("itemDetail.totp")}
                 action={
                   <button
                     type="button"
@@ -301,11 +320,11 @@ export function ItemDetail({
                   >
                     {revealed.totp ? (
                       <>
-                        <EyeOff className="size-3" /> Sembunyikan secret
+                        <EyeOff className="size-3" /> {t("itemDetail.hideSecret")}
                       </>
                     ) : (
                       <>
-                        <Eye className="size-3" /> Lihat secret
+                        <Eye className="size-3" /> {t("itemDetail.viewSecret")}
                       </>
                     )}
                   </button>
@@ -314,14 +333,14 @@ export function ItemDetail({
                 <TotpCodeView secret={item.totpSecret} />
                 {revealed.totp ? (
                   <p className="mono-tabular mt-1.5 break-all text-[10px] text-paper-muted dark:text-vault-muted">
-                    Secret: {item.totpSecret}
+                    {t("itemDetail.secretPrefix", { secret: item.totpSecret })}
                   </p>
                 ) : null}
               </DetailSection>
             ) : null}
 
             {item.notes ? (
-              <DetailSection label="Catatan">
+              <DetailSection label={t("itemDetail.notes")}>
                 <p className="whitespace-pre-wrap rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 text-sm dark:border-vault-border dark:bg-vault-bg/50">
                   {item.notes}
                 </p>
@@ -333,34 +352,36 @@ export function ItemDetail({
         {item.type === "api_secret" ? (
           <>
             {item.service ? (
-              <DetailSection label="Service">
+              <DetailSection label={t("itemDetail.service")}>
                 <p className="text-sm font-medium">{item.service}</p>
               </DetailSection>
             ) : null}
 
             <DetailSection
-              label={`Key / Value (${item.pairs.filter((p) => p.key).length})`}
+              label={t("itemDetail.keyValueCount", {
+                count: item.pairs.filter((p) => p.key).length,
+              })}
               action={
                 <button
                   type="button"
-                  onClick={() => void copy("Env", toEnvFile(item))}
+                  onClick={() => void copy(t("itemDetail.envLabel"), toEnvFile(item))}
                   className="inline-flex items-center gap-1 rounded-md border border-paper-border px-2 py-1 text-[11px] font-medium text-paper-muted hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink"
                 >
                   <Terminal className="size-3" />
-                  Salin sebagai .env
+                  {t("itemDetail.copyAsEnv")}
                 </button>
               }
             >
               <div className="space-y-1.5">
                 {item.pairs.length === 0 ? (
                   <p className="text-xs text-paper-muted dark:text-vault-muted">
-                    Belum ada key.
+                    {t("itemDetail.noKeys")}
                   </p>
                 ) : (
                   item.pairs.map((pair, index) => (
                     <RevealRow
                       key={`${pair.key}-${index}`}
-                      label={pair.key || "Value"}
+                      label={pair.key || t("itemDetail.valueFallback")}
                       value={pair.value}
                       revealed={!!revealed[`pair-${index}`]}
                       onToggleReveal={() => toggle(`pair-${index}`)}
@@ -371,7 +392,7 @@ export function ItemDetail({
             </DetailSection>
 
             {item.notes ? (
-              <DetailSection label="Catatan">
+              <DetailSection label={t("itemDetail.notes")}>
                 <p className="whitespace-pre-wrap rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 text-sm dark:border-vault-border dark:bg-vault-bg/50">
                   {item.notes}
                 </p>
@@ -382,7 +403,7 @@ export function ItemDetail({
 
         {item.type === "secure_note" ? (
           <DetailSection
-            label="Isi Catatan"
+            label={t("itemDetail.noteContent")}
             action={
               <div className="flex items-center gap-2">
                 <button
@@ -392,21 +413,21 @@ export function ItemDetail({
                 >
                   {revealed.content ? (
                     <>
-                      <EyeOff className="size-3" /> Sembunyikan
+                      <EyeOff className="size-3" /> {t("common.hide")}
                     </>
                   ) : (
                     <>
-                      <Eye className="size-3" /> Tampilkan
+                      <Eye className="size-3" /> {t("common.show")}
                     </>
                   )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => void copy("Catatan", item.content)}
+                  onClick={() => void copy(t("itemDetail.noteLabel"), item.content)}
                   className="inline-flex items-center gap-1 rounded-md border border-paper-border px-2 py-1 text-[11px] font-medium text-paper-muted hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink"
                 >
                   <KeyRound className="size-3" />
-                  Salin semua
+                  {t("itemDetail.copyAll")}
                 </button>
               </div>
             }
@@ -418,21 +439,27 @@ export function ItemDetail({
               )}
             >
               <p className="whitespace-pre-wrap">
-                {item.content || "Catatan kosong."}
+                {item.content || t("itemDetail.emptyNote")}
               </p>
             </div>
             {!revealed.content ? (
               <p className="mt-1.5 text-[10px] text-paper-muted dark:text-vault-muted">
-                Teks disamarkan secara default. Klik tampilkan untuk membaca.
+                {t("itemDetail.maskedHint")}
               </p>
             ) : null}
           </DetailSection>
         ) : null}
 
         <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-paper-border pt-3 text-[10px] text-paper-muted dark:border-vault-border dark:text-vault-muted">
-          <span>Dibuat {new Date(item.createdAt).toLocaleDateString("id-ID")}</span>
           <span>
-            Diubah {new Date(item.updatedAt).toLocaleDateString("id-ID")}
+            {t("itemDetail.createdAt", {
+              date: new Date(item.createdAt).toLocaleDateString(locale),
+            })}
+          </span>
+          <span>
+            {t("itemDetail.updatedAt", {
+              date: new Date(item.updatedAt).toLocaleDateString(locale),
+            })}
           </span>
           <span className="mono-tabular">#{item.id.slice(0, 8)}</span>
         </div>

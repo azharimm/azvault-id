@@ -25,6 +25,7 @@ import {
 } from "react";
 
 import { BrandWordmark, Logo } from "@/components/brand";
+import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Workspace } from "@/components/workspace/workspace";
@@ -33,6 +34,7 @@ import {
   VaultAuthError,
   VaultFormatError,
 } from "@/lib/crypto/vault-codec";
+import { useI18n, type MessageKey } from "@/lib/i18n";
 import { AttemptCooldown } from "@/lib/security/cooldown";
 import {
   MIN_MASTER_PASSWORD_LENGTH,
@@ -46,10 +48,7 @@ import {
   tryChooseExistingVault,
   type SelectedVault,
 } from "@/lib/storage/vault-storage";
-import {
-  VaultProvider,
-  useVault,
-} from "@/lib/vault/provider";
+import { VaultProvider, useVault } from "@/lib/vault/provider";
 import { ClipboardProvider } from "@/lib/vault/clipboard";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +58,14 @@ export const Route = createFileRoute("/vault")({
 
 const INPUT_CLASS =
   "w-full rounded-xl border border-paper-border bg-paper-card px-3.5 py-2.5 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600/30 dark:border-vault-border dark:bg-vault-bg dark:focus:border-brand-500";
+
+const STRENGTH_LABEL_KEYS: ReadonlyArray<MessageKey> = [
+  "strength.empty",
+  "strength.weak",
+  "strength.fair",
+  "strength.strong",
+  "strength.veryStrong",
+];
 
 function VaultPage() {
   return (
@@ -82,6 +89,7 @@ function VaultApp() {
 }
 
 function PinUnlockView() {
+  const { t } = useI18n();
   const { fileName, unlockWithPin, lockVault } = useVault();
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +107,7 @@ function PinUnlockView() {
     try {
       const ok = await unlockWithPin(pin);
       if (!ok) {
-        setError("PIN salah.");
+        setError(t("vault.pin.wrong"));
         setPin("");
         inputRef.current?.focus();
       }
@@ -109,74 +117,83 @@ function PinUnlockView() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-paper-bg px-4 py-10 dark:bg-vault-bg">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center text-center">
-          <Logo className="size-14" />
-          <h1 className="mt-3 text-xl font-bold tracking-tight">
-            Vault terkunci
-          </h1>
-          <p className="mt-1 text-xs text-paper-muted dark:text-vault-muted">
-            {fileName ?? "Vault"} · Quick Unlock aktif untuk sesi ini
-          </p>
-        </div>
-
-        <form
-          onSubmit={(event: FormEvent) => {
-            event.preventDefault();
-            void submit();
-          }}
-          className="rounded-2xl border border-paper-border bg-paper-card p-5 shadow-sm dark:border-vault-border dark:bg-vault-card"
-        >
-          <label className="block">
-            <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-              <LockKeyhole className="size-3.5" />
-              PIN
-            </span>
-            <input
-              ref={inputRef}
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              value={pin}
-              onChange={(event) =>
-                setPin(event.target.value.replace(/\D/g, "").slice(0, 8))
-              }
-              placeholder="••••"
-              aria-label="PIN"
-              className={cn(
-                INPUT_CLASS,
-                "mono-tabular text-center text-xl tracking-[0.5em]",
-              )}
-            />
-          </label>
-
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
-
-          <Button
-            type="submit"
-            className="mt-3 w-full"
-            disabled={pin.length < 4 || busy}
-          >
-            {busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}
-            Buka dengan PIN
-          </Button>
-
-          <button
-            type="button"
-            onClick={lockVault}
-            className="mt-3 w-full text-center text-[11px] font-medium text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-          >
-            Lupakan PIN &amp; gunakan Master Password
-          </button>
-        </form>
-
-        <div className="mt-4 flex items-center justify-center gap-2 text-[11px] text-paper-muted dark:text-vault-muted">
-          <ShieldCheck className="size-3.5" />
-          PIN hanya di memori perangkat ini
-        </div>
+    <div className="flex min-h-screen flex-col bg-paper-bg dark:bg-vault-bg">
+      <div className="flex items-center justify-end gap-2 px-4 pt-4 sm:px-6">
+        <LanguageToggle />
+        <ThemeToggle />
       </div>
-    </main>
+
+      <main className="flex flex-1 items-center justify-center px-4 py-10">
+        <div className="w-full max-w-sm">
+          <div className="mb-6 flex flex-col items-center text-center">
+            <Logo className="size-14" />
+            <h1 className="mt-3 text-xl font-bold tracking-tight">
+              {t("vault.pin.title")}
+            </h1>
+            <p className="mt-1 text-xs text-paper-muted dark:text-vault-muted">
+              {t("vault.pin.subtitle", {
+                file: fileName ?? t("vault.pin.defaultFile"),
+              })}
+            </p>
+          </div>
+
+          <form
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault();
+              void submit();
+            }}
+            className="rounded-2xl border border-paper-border bg-paper-card p-5 shadow-sm dark:border-vault-border dark:bg-vault-card"
+          >
+            <label className="block">
+              <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
+                <LockKeyhole className="size-3.5" />
+                {t("vault.pin.label")}
+              </span>
+              <input
+                ref={inputRef}
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                value={pin}
+                onChange={(event) =>
+                  setPin(event.target.value.replace(/\D/g, "").slice(0, 8))
+                }
+                placeholder="••••"
+                aria-label={t("vault.pin.aria")}
+                className={cn(
+                  INPUT_CLASS,
+                  "mono-tabular text-center text-xl tracking-[0.5em]",
+                )}
+              />
+            </label>
+
+            {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+            <Button
+              type="submit"
+              className="mt-3 w-full"
+              disabled={pin.length < 4 || busy}
+            >
+              {busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}
+              {t("vault.pin.unlockBtn")}
+            </Button>
+
+            <button
+              type="button"
+              onClick={lockVault}
+              className="mt-3 w-full text-center text-[11px] font-medium text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
+            >
+              {t("vault.pin.forgetBtn")}
+            </button>
+          </form>
+
+          <div className="mt-4 flex items-center justify-center gap-2 text-[11px] text-paper-muted dark:text-vault-muted">
+            <ShieldCheck className="size-3.5" />
+            {t("vault.pin.sessionNote")}
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -200,7 +217,8 @@ function ErrorNote({ children }: { children: ReactNode }) {
 }
 
 function StrengthMeter({ password }: { password: string }) {
-  const { bits, segments, label } = scorePassword(password);
+  const { t } = useI18n();
+  const { bits, segments } = scorePassword(password);
   const filledColors = [
     "",
     "bg-red-500",
@@ -224,8 +242,10 @@ function StrengthMeter({ password }: { password: string }) {
         ))}
       </div>
       <div className="mt-1.5 flex items-center justify-between text-[11px] text-paper-muted dark:text-vault-muted">
-        <span>{label}</span>
-        <span className="mono-tabular">{bits} bit entropi</span>
+        <span>{t(STRENGTH_LABEL_KEYS[segments])}</span>
+        <span className="mono-tabular">
+          {t("strength.entropy", { bits })}
+        </span>
       </div>
     </div>
   );
@@ -246,6 +266,7 @@ function PasswordField({
   autoComplete: string;
   disabled?: boolean;
 }) {
+  const { t } = useI18n();
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
@@ -262,7 +283,11 @@ function PasswordField({
       <button
         type="button"
         onClick={() => setVisible((current) => !current)}
-        aria-label={visible ? "Sembunyikan password" : "Tampilkan password"}
+        aria-label={
+          visible
+            ? t("vault.unlock.hidePasswordAria")
+            : t("vault.unlock.showPasswordAria")
+        }
         className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-paper-muted transition-colors hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
       >
         {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -272,16 +297,18 @@ function PasswordField({
 }
 
 function AuthView() {
+  const { t } = useI18n();
   const [tab, setTab] = useState<"unlock" | "create">("unlock");
 
   return (
     <div className="flex min-h-screen flex-col bg-paper-bg text-paper-ink dark:bg-vault-bg dark:text-vault-ink">
       <header className="border-b border-paper-border bg-paper-bg/80 backdrop-blur dark:border-vault-border dark:bg-vault-bg/80">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" aria-label="Beranda AzVault">
+          <Link to="/" aria-label={t("brand.homeAria")}>
             <BrandWordmark />
           </Link>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
+            <LanguageToggle />
             <ThemeToggle />
           </div>
         </div>
@@ -292,11 +319,10 @@ function AuthView() {
           <div className="mb-6 flex flex-col items-center text-center">
             <Logo className="size-12 rounded-2xl shadow-sm" />
             <h1 className="mt-4 text-xl font-bold tracking-tight">
-              Selamat datang di AzVault
+              {t("vault.welcomeTitle")}
             </h1>
             <p className="mt-1 text-xs text-paper-muted dark:text-vault-muted">
-              Brankas sandi lokal &middot; Zero-Knowledge &middot; Tanpa
-              langganan
+              {t("vault.welcomeSubtitle")}
             </p>
           </div>
 
@@ -304,8 +330,8 @@ function AuthView() {
             <div className="grid grid-cols-2 gap-1 border-b border-paper-border bg-paper-rail/60 p-1 dark:border-vault-border dark:bg-vault-rail">
               {(
                 [
-                  ["unlock", "Buka File .vault"],
-                  ["create", "Buat Vault Baru"],
+                  ["unlock", t("vault.tabUnlock")],
+                  ["create", t("vault.tabCreate")],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -334,7 +360,7 @@ function AuthView() {
               className="font-medium text-brand-700 hover:underline dark:text-brand-500"
               to="/"
             >
-              &larr; Kembali ke landing page
+              {t("vault.backToLanding")}
             </Link>
           </p>
         </div>
@@ -344,6 +370,7 @@ function AuthView() {
 }
 
 function CreateForm() {
+  const { t, localize } = useI18n();
   const { createNewVault, busy } = useVault();
   const [fileName, setFileName] = useState("pribadi");
   const [password, setPassword] = useState("");
@@ -358,15 +385,27 @@ function CreateForm() {
 
     const validation = validateMasterPassword(password);
     if (!validation.ok) {
-      setError(validation.reason ?? "Master Password tidak valid.");
+      if (password.length < MIN_MASTER_PASSWORD_LENGTH) {
+        setError(
+          t("strength.minLengthError", { min: MIN_MASTER_PASSWORD_LENGTH }),
+        );
+      } else if (password.trim().length === 0) {
+        setError(t("strength.onlyWhitespaceError"));
+      } else {
+        setError(
+          validation.reason
+            ? localize(validation.reason)
+            : t("vault.create.invalidPassword"),
+        );
+      }
       return;
     }
     if (password !== confirm) {
-      setError("Konfirmasi Master Password tidak sama.");
+      setError(t("vault.create.confirmMismatch"));
       return;
     }
     if (!acknowledged) {
-      setError("Konfirmasi dulu bahwa Master Password tidak dapat di-reset.");
+      setError(t("vault.create.acknowledgeRequired"));
       return;
     }
 
@@ -393,8 +432,8 @@ function CreateForm() {
     } catch (caught) {
       setError(
         caught instanceof Error
-          ? caught.message
-          : "Gagal membuat vault. Coba lagi.",
+          ? localize(caught.message)
+          : t("vault.create.failed"),
       );
     } finally {
       setCreating(false);
@@ -410,7 +449,7 @@ function CreateForm() {
           htmlFor="create-name"
           className="mb-1.5 block text-xs font-semibold"
         >
-          Nama File Vault
+          {t("vault.create.fileNameLabel")}
         </label>
         <div className="relative">
           <input
@@ -418,7 +457,7 @@ function CreateForm() {
             type="text"
             value={fileName}
             onChange={(event) => setFileName(event.target.value)}
-            placeholder="pribadi"
+            placeholder={t("vault.create.fileNamePlaceholder")}
             className={cn(INPUT_CLASS, "mono-tabular pr-14")}
           />
           <span className="mono-tabular pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-paper-muted dark:text-vault-muted">
@@ -426,24 +465,24 @@ function CreateForm() {
           </span>
         </div>
         <p className="mt-1 text-[11px] text-paper-muted dark:text-vault-muted">
-          Pilih folder iCloud / Google Drive / Syncthing saat menyimpan.
+          {t("vault.create.fileNameHint")}
         </p>
       </div>
 
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <label htmlFor="create-password" className="text-xs font-semibold">
-            Master Password
+            {t("vault.create.passwordLabel")}
           </label>
           <span className="text-[10px] text-paper-muted dark:text-vault-muted">
-            minimal {MIN_MASTER_PASSWORD_LENGTH} karakter
+            {t("vault.create.minChars", { min: MIN_MASTER_PASSWORD_LENGTH })}
           </span>
         </div>
         <PasswordField
           id="create-password"
           value={password}
           onChange={setPassword}
-          placeholder="Minimal 10 karakter atau 4 kata acak"
+          placeholder={t("vault.create.passwordPlaceholder")}
           autoComplete="new-password"
           disabled={isWorking}
         />
@@ -452,13 +491,13 @@ function CreateForm() {
 
       <div>
         <label htmlFor="create-confirm" className="mb-1.5 block text-xs font-semibold">
-          Ulangi Master Password
+          {t("vault.create.confirmLabel")}
         </label>
         <PasswordField
           id="create-confirm"
           value={confirm}
           onChange={setConfirm}
-          placeholder="Ketik ulang Master Password"
+          placeholder={t("vault.create.confirmPlaceholder")}
           autoComplete="new-password"
           disabled={isWorking}
         />
@@ -467,11 +506,12 @@ function CreateForm() {
       <div className="rounded-xl border border-brass-500/30 bg-brass-50 px-3.5 py-3 text-xs text-brass-700 dark:bg-brass-700/15 dark:text-brass-400">
         <p className="flex items-center gap-2 font-semibold">
           <AlertTriangle className="size-3.5" />
-          Peringatan Zero-Knowledge
+          {t("vault.create.warningTitle")}
         </p>
         <p className="mt-1 leading-relaxed">
-          Master Password tidak disimpan di mana pun dan <strong>tidak dapat
-          di-reset</strong>. Kalau hilang, isi vault tidak bisa dipulihkan.
+          {t("vault.create.warningBodyBefore")}
+          <strong>{t("vault.create.warningBold")}</strong>
+          {t("vault.create.warningBodyAfter")}
         </p>
         <label className="mt-2.5 flex items-start gap-2 font-medium">
           <input
@@ -480,7 +520,7 @@ function CreateForm() {
             onChange={(event) => setAcknowledged(event.target.checked)}
             className="mt-0.5 size-3.5 accent-brand-700"
           />
-          <span>Saya paham dan menyimpan Master Password dengan aman.</span>
+          <span>{t("vault.create.acknowledge")}</span>
         </label>
       </div>
 
@@ -496,17 +536,18 @@ function CreateForm() {
         ) : (
           <ShieldCheck />
         )}
-        {isWorking ? "Membuat vault…" : "Buat Vault Terenkripsi"}
+        {isWorking ? t("vault.create.submitting") : t("vault.create.submit")}
       </Button>
 
       <p className="text-center text-[11px] text-paper-muted dark:text-vault-muted">
-        Argon2id &middot; XChaCha20-Poly1305 &middot; 100% di perangkat kamu
+        {t("vault.create.cryptoFooter")}
       </p>
     </form>
   );
 }
 
 function UnlockForm() {
+  const { t, localize } = useI18n();
   const { unlockVault, busy } = useVault();
   const [source, setSource] = useState<SelectedVault | null>(null);
   const [password, setPassword] = useState("");
@@ -520,7 +561,9 @@ function UnlockForm() {
   const [fsSupported, setFsSupported] = useState(() =>
     supportsFileSystemAccess(),
   );
-  const [fsFallbackNote, setFsFallbackNote] = useState<string | null>(null);
+  const [fsFallbackKind, setFsFallbackKind] = useState<
+    "unsupported" | "failed" | null
+  >(null);
 
   useEffect(() => {
     if (cooldownUntil <= 0) {
@@ -541,15 +584,15 @@ function UnlockForm() {
     return () => window.clearInterval(interval);
   }, [cooldownUntil]);
 
-  const switchToFallbackPicker = (note: string) => {
+  const switchToFallbackPicker = (kind: "unsupported" | "failed") => {
     setFsSupported(false);
-    setFsFallbackNote(note);
+    setFsFallbackKind(kind);
     fileInputRef.current?.click();
   };
 
   const pickFile = async () => {
     setError(null);
-    setFsFallbackNote(null);
+    setFsFallbackKind(null);
     if (!fsSupported) {
       // Synchronous click inside user gesture for browsers without FS Access.
       fileInputRef.current?.click();
@@ -562,14 +605,10 @@ function UnlockForm() {
         setSource(result.vault);
         setPassword("");
       } else if (result.status === "fallback") {
-        switchToFallbackPicker(
-          "Pemilih file sistem tidak didukung di browser ini; dialihkan ke pemilih file standar.",
-        );
+        switchToFallbackPicker("unsupported");
       }
     } catch {
-      switchToFallbackPicker(
-        "Pemilih file sistem gagal dibuka; dialihkan ke pemilih file standar.",
-      );
+      switchToFallbackPicker("failed");
     } finally {
       setOpening(false);
     }
@@ -579,7 +618,7 @@ function UnlockForm() {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       setError(null);
-      setFsFallbackNote(null);
+      setFsFallbackKind(null);
       fileInputRef.current?.click();
     }
   };
@@ -595,14 +634,14 @@ function UnlockForm() {
       setSource(picked);
       setPassword("");
       setError(null);
-      setFsFallbackNote(null);
+      setFsFallbackKind(null);
     } catch (caught) {
       setSource(null);
       setPassword("");
       setError(
         caught instanceof VaultFormatError
-          ? `File bukan .vault AzVault yang valid: ${caught.message}`
-          : "Gagal membaca file yang dipilih.",
+          ? t("vault.unlock.invalidVault", { reason: localize(caught.message) })
+          : t("vault.unlock.readFailed"),
       );
     }
   };
@@ -611,7 +650,7 @@ function UnlockForm() {
     event.preventDefault();
     setError(null);
     if (!source) {
-      setError("Pilih file .vault terlebih dahulu.");
+      setError(t("vault.unlock.selectFirst"));
       return;
     }
     if (cooldownRef.current.remainingMs() > 0) return;
@@ -625,15 +664,21 @@ function UnlockForm() {
       setCooldownUntil(Date.now() + delay);
       setError(
         caught instanceof VaultAuthError
-          ? "Master Password salah atau file vault rusak."
+          ? t("vault.unlock.wrongAuth")
           : caught instanceof Error
-            ? caught.message
-            : "Gagal membuka vault.",
+            ? localize(caught.message)
+            : t("vault.unlock.failed"),
       );
     }
   };
 
   const locked = cooldownSeconds > 0;
+  const fsFallbackNote =
+    fsFallbackKind === "unsupported"
+      ? t("vault.unlock.fsUnsupportedFallback")
+      : fsFallbackKind === "failed"
+        ? t("vault.unlock.fsFailedFallback")
+        : null;
 
   return (
     <form onSubmit={handleSubmit} className="relative space-y-4">
@@ -658,7 +703,9 @@ function UnlockForm() {
               </p>
               <p className="text-[11px] text-paper-muted dark:text-vault-muted">
                 {(source.bytes.length / 1024).toFixed(1)} KB &middot;{" "}
-                {source.mode === "fs" ? "File System Access" : "Unggahan"}
+                {source.mode === "fs"
+                  ? t("vault.unlock.modeFs")
+                  : t("vault.unlock.modeUpload")}
               </p>
             </div>
             {fsSupported ? (
@@ -667,7 +714,7 @@ function UnlockForm() {
                 onClick={pickFile}
                 className="shrink-0 py-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-500"
               >
-                Ganti
+                {t("vault.unlock.changeFile")}
               </button>
             ) : (
               <label
@@ -676,12 +723,12 @@ function UnlockForm() {
                 tabIndex={0}
                 onClick={() => {
                   setError(null);
-                  setFsFallbackNote(null);
+                  setFsFallbackKind(null);
                 }}
                 onKeyDown={handleFallbackLabelKey}
                 className="shrink-0 cursor-pointer py-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-500"
               >
-                Ganti
+                {t("vault.unlock.changeFile")}
               </label>
             )}
           </div>
@@ -698,7 +745,9 @@ function UnlockForm() {
           ) : (
             <FolderOpen className="size-4" />
           )}
-          {opening ? "Menunggu file…" : "Pilih file .vault"}
+          {opening
+            ? t("vault.unlock.waitingFile")
+            : t("vault.unlock.pickFile")}
         </button>
       ) : (
         <label
@@ -707,13 +756,13 @@ function UnlockForm() {
           tabIndex={0}
           onClick={() => {
             setError(null);
-            setFsFallbackNote(null);
+            setFsFallbackKind(null);
           }}
           onKeyDown={handleFallbackLabelKey}
           className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-paper-border bg-paper-bg/50 px-4 py-6 text-sm font-medium text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:bg-vault-bg/40 dark:text-vault-muted dark:hover:text-vault-ink"
         >
           <FolderOpen className="size-4" />
-          Pilih file .vault
+          {t("vault.unlock.pickFile")}
         </label>
       )}
 
@@ -725,13 +774,13 @@ function UnlockForm() {
 
       <div>
         <label htmlFor="unlock-password" className="mb-1.5 block text-xs font-semibold">
-          Master Password
+          {t("vault.unlock.passwordLabel")}
         </label>
         <PasswordField
           id="unlock-password"
           value={password}
           onChange={setPassword}
-          placeholder="Masukkan Master Password…"
+          placeholder={t("vault.unlock.passwordPlaceholder")}
           autoComplete="current-password"
           disabled={locked}
         />
@@ -742,7 +791,7 @@ function UnlockForm() {
       {locked ? (
         <div className="flex items-center justify-center gap-2 rounded-xl border border-brass-500/30 bg-brass-50 px-3 py-2.5 text-xs font-medium text-brass-700 dark:bg-brass-700/15 dark:text-brass-400">
           <Clock className="size-3.5" />
-          Tunggu {formatClock(cooldownSeconds)} sebelum mencoba lagi.
+          {t("vault.unlock.cooldown", { clock: formatClock(cooldownSeconds) })}
         </div>
       ) : null}
 
@@ -752,18 +801,18 @@ function UnlockForm() {
         className="w-full"
       >
         {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}
-        {busy ? "Membuka vault…" : "Buka Vault"}
+        {busy ? t("vault.unlock.submitting") : t("vault.unlock.submit")}
       </Button>
 
       <div className="flex items-center justify-between border-t border-paper-border pt-3 text-[11px] text-paper-muted dark:border-vault-border dark:text-vault-muted">
         <span className="inline-flex items-center gap-1.5">
           {fsSupported ? (
             <>
-              <HardDrive className="size-3.5" /> File System Access API
+              <HardDrive className="size-3.5" /> {t("vault.unlock.footerFs")}
             </>
           ) : (
             <>
-              <Upload className="size-3.5" /> Mode unggah/unduh
+              <Upload className="size-3.5" /> {t("vault.unlock.footerUpload")}
             </>
           )}
         </span>

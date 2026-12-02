@@ -1,6 +1,7 @@
 import { Check, Copy, ShieldQuestion } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { useI18n } from "@/lib/i18n";
 import {
   formatTotpCode,
   generateTotp,
@@ -17,6 +18,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 /** Live TOTP code with an SVG countdown ring (amber at <= 5s). */
 export function TotpCodeView({ secret }: { secret: string }) {
+  const { t } = useI18n();
   const config = useMemo<TotpConfig | null>(() => {
     try {
       return totpConfigFromInput(secret);
@@ -57,7 +59,7 @@ export function TotpCodeView({ secret }: { secret: string }) {
     return (
       <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-50 px-2.5 py-2 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
         <ShieldQuestion className="size-4 shrink-0" />
-        Secret 2FA tidak valid. Tempel Base32 atau URI otpauth:// yang benar.
+        {t("totp.invalidSecret")}
       </div>
     );
   }
@@ -65,7 +67,8 @@ export function TotpCodeView({ secret }: { secret: string }) {
   const remaining = totpSecondsRemaining(now, period);
   const elapsedFraction = ((now / 1000) % period) / period;
   const urgent = remaining <= 5;
-  const copied = justCopied === "Kode 2FA";
+  const codeLabel = t("totp.codeLabel");
+  const copied = justCopied === codeLabel;
 
   return (
     <div className="flex items-center gap-3 rounded-xl border border-paper-border bg-paper-bg/60 px-3 py-2.5 dark:border-vault-border dark:bg-vault-bg/50">
@@ -113,7 +116,11 @@ export function TotpCodeView({ secret }: { secret: string }) {
           {code ? formatTotpCode(code) : "··· ···"}
         </p>
         <p className="text-[10px] text-paper-muted dark:text-vault-muted">
-          {config.algorithm} · {config.digits} digit · {period}s
+          {t("totp.meta", {
+            alg: config.algorithm,
+            digits: config.digits,
+            period,
+          })}
           {config.issuer ? ` · ${config.issuer}` : ""}
           {config.account ? ` (${config.account})` : ""}
         </p>
@@ -121,13 +128,13 @@ export function TotpCodeView({ secret }: { secret: string }) {
 
       <button
         type="button"
-        onClick={() => void copy("Kode 2FA", code)}
+        onClick={() => void copy(codeLabel, code)}
         disabled={!code}
-        aria-label="Salin kode 2FA"
+        aria-label={t("totp.copyAria")}
         className="inline-flex items-center gap-1 rounded-md border border-paper-border px-2 py-1 text-[11px] font-medium text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink disabled:opacity-50 dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink"
       >
         {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-        {copied ? "Tersalin" : "Salin"}
+        {copied ? t("common.copied") : t("common.copy")}
       </button>
     </div>
   );

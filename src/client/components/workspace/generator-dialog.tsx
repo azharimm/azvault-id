@@ -2,6 +2,7 @@ import { Check, Copy, Dices, Eye, EyeOff, RefreshCw, Sparkles, X } from "lucide-
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 import {
   AMBIGUOUS_CHARS,
   MAX_PASSPHRASE_WORDS,
@@ -29,22 +30,6 @@ const CHARSET_LABELS: Array<{ key: keyof PasswordCharset; label: string }> = [
   { key: "symbols", label: "!@#" },
 ];
 
-function bitsLabel(bits: number): { label: string; tone: string } {
-  if (bits >= 100) {
-    return {
-      label: "Sangat kuat",
-      tone: "text-brand-700 dark:text-brand-500",
-    };
-  }
-  if (bits >= 72) {
-    return { label: "Kuat", tone: "text-brand-700 dark:text-brand-500" };
-  }
-  if (bits >= 48) {
-    return { label: "Cukup", tone: "text-brass-700 dark:text-brass-400" };
-  }
-  return { label: "Lemah", tone: "text-red-600 dark:text-red-400" };
-}
-
 export function GeneratorDialog({
   open,
   onClose,
@@ -54,6 +39,7 @@ export function GeneratorDialog({
   onClose: () => void;
   onUse?: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const { copy, justCopied } = useClipboard();
   const [mode, setMode] = useState<Mode>("password");
   const [result, setResult] = useState<GeneratedSecret | null>(null);
@@ -126,9 +112,33 @@ export function GeneratorDialog({
 
   const value = result?.value ?? "";
   const bits = result?.bits ?? 0;
-  const tone = bitsLabel(bits);
-  const copied = justCopied === "Generator";
-  const disabled = !charset.lowercase && !charset.uppercase && !charset.digits && !charset.symbols;
+  const tone =
+    bits >= 100
+      ? {
+          label: t("strength.veryStrong"),
+          tone: "text-brand-700 dark:text-brand-500",
+        }
+      : bits >= 72
+        ? {
+            label: t("strength.strong"),
+            tone: "text-brand-700 dark:text-brand-500",
+          }
+        : bits >= 48
+          ? {
+              label: t("strength.fair"),
+              tone: "text-brass-700 dark:text-brass-400",
+            }
+          : {
+              label: t("strength.weak"),
+              tone: "text-red-600 dark:text-red-400",
+            };
+  const copyLabel = t("generator.title");
+  const copied = justCopied === copyLabel;
+  const disabled =
+    !charset.lowercase &&
+    !charset.uppercase &&
+    !charset.digits &&
+    !charset.symbols;
 
   return (
     <div className="fixed inset-0 z-[66] flex items-center justify-center p-3 sm:p-6">
@@ -140,18 +150,18 @@ export function GeneratorDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Generator password"
+        aria-label={t("generator.ariaLabel")}
         className="relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-2xl dark:border-vault-border dark:bg-vault-card"
       >
         <div className="flex items-center justify-between gap-2 border-b border-paper-border px-4 py-3 dark:border-vault-border">
           <h2 className="flex items-center gap-2 text-sm font-bold">
             <Dices className="size-4 text-brand-700 dark:text-brand-500" />
-            Generator
+            {t("generator.title")}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
+            aria-label={t("common.close")}
             className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
           >
             <X className="size-4" />
@@ -171,7 +181,9 @@ export function GeneratorDialog({
                   : "text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink",
               )}
             >
-              {option === "password" ? "Password acak" : "Passphrase"}
+              {option === "password"
+                ? t("generator.passwordTab")
+                : t("generator.passphraseTab")}
             </button>
           ))}
         </div>
@@ -183,32 +195,40 @@ export function GeneratorDialog({
             </p>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className={cn("text-[11px] font-semibold", tone.tone)}>
-                {bits} bit · {tone.label}
+                {t("generator.bitsLine", { bits, label: tone.label })}
               </span>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setRevealed((current) => !current)}
-                  aria-label={revealed ? "Sembunyikan" : "Tampilkan"}
+                  aria-label={revealed ? t("common.hide") : t("common.show")}
                   className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
                 >
-                  {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                  {revealed ? (
+                    <EyeOff className="size-3.5" />
+                  ) : (
+                    <Eye className="size-3.5" />
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={regenerate}
-                  aria-label="Buat ulang"
+                  aria-label={t("generator.regenerateAria")}
                   className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
                 >
                   <RefreshCw className="size-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => void copy("Generator", value)}
-                  aria-label="Salin"
+                  onClick={() => void copy(copyLabel, value)}
+                  aria-label={t("common.copy")}
                   className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
                 >
-                  {copied ? <Check className="size-3.5 text-brand-700 dark:text-brand-500" /> : <Copy className="size-3.5" />}
+                  {copied ? (
+                    <Check className="size-3.5 text-brand-700 dark:text-brand-500" />
+                  ) : (
+                    <Copy className="size-3.5" />
+                  )}
                 </button>
               </div>
             </div>
@@ -218,7 +238,7 @@ export function GeneratorDialog({
             <>
               <label className="block">
                 <span className="flex items-center justify-between text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                  Panjang
+                  {t("generator.lengthLabel")}
                   <span className="mono-tabular">{length}</span>
                 </span>
                 <input
@@ -239,7 +259,10 @@ export function GeneratorDialog({
                       key={key}
                       type="button"
                       onClick={() =>
-                        setCharset((current) => ({ ...current, [key]: !current[key] }))
+                        setCharset((current) => ({
+                          ...current,
+                          [key]: !current[key],
+                        }))
                       }
                       className={cn(
                         "mono-tabular rounded-lg border px-1 py-1.5 text-[11px] font-semibold transition-colors",
@@ -261,18 +284,20 @@ export function GeneratorDialog({
                   onChange={(event) => setAvoidAmbiguous(event.target.checked)}
                   className="size-3.5 accent-brand-700"
                 />
-                Hindari karakter ambigu ({AMBIGUOUS_CHARS.split("").join(" ")})
+                {t("generator.avoidAmbiguous", {
+                  chars: AMBIGUOUS_CHARS.split("").join(" "),
+                })}
               </label>
 
               <p className="text-[10px] text-paper-muted dark:text-vault-muted">
-                Alfabet aktif: {alphabetSize} karakter.
+                {t("generator.activeAlphabet", { count: alphabetSize })}
               </p>
             </>
           ) : (
             <>
               <label className="block">
                 <span className="flex items-center justify-between text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                  Jumlah kata
+                  {t("generator.wordCountLabel")}
                   <span className="mono-tabular">{wordCount}</span>
                 </span>
                 <input
@@ -288,17 +313,17 @@ export function GeneratorDialog({
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                    Pemisah
+                    {t("generator.separatorLabel")}
                   </span>
                   <select
                     value={separator}
                     onChange={(event) => setSeparator(event.target.value)}
                     className={INPUT_CLASS}
                   >
-                    <option value="-">- (tanda hubung)</option>
-                    <option value=" ">spasi</option>
-                    <option value="_">_ (garis bawah)</option>
-                    <option value=".">. (titik)</option>
+                    <option value="-">{t("generator.sepHyphen")}</option>
+                    <option value=" ">{t("generator.sepSpace")}</option>
+                    <option value="_">{t("generator.sepUnderscore")}</option>
+                    <option value=".">{t("generator.sepDot")}</option>
                   </select>
                 </label>
                 <div className="space-y-1.5 pt-5">
@@ -309,7 +334,7 @@ export function GeneratorDialog({
                       onChange={(event) => setCapitalize(event.target.checked)}
                       className="size-3.5 accent-brand-700"
                     />
-                    Kapitalisasi
+                    {t("generator.capitalize")}
                   </label>
                   <label className="flex items-center gap-2 text-xs text-paper-muted dark:text-vault-muted">
                     <input
@@ -318,13 +343,13 @@ export function GeneratorDialog({
                       onChange={(event) => setIncludeNumber(event.target.checked)}
                       className="size-3.5 accent-brand-700"
                     />
-                    Sisipkan angka
+                    {t("generator.includeNumber")}
                   </label>
                 </div>
               </div>
 
               <p className="text-[10px] text-paper-muted dark:text-vault-muted">
-                Wordlist lokal EFF (1296 kata) · ~10,3 bit per kata.
+                {t("generator.wordlistNote")}
               </p>
             </>
           )}
@@ -332,7 +357,7 @@ export function GeneratorDialog({
 
         <div className="flex items-center justify-end gap-2 border-t border-paper-border px-4 py-3 dark:border-vault-border">
           <Button variant="ghost" size="sm" onClick={onClose}>
-            Tutup
+            {t("common.close")}
           </Button>
           {onUse ? (
             <Button
@@ -344,16 +369,16 @@ export function GeneratorDialog({
               disabled={!value || disabled}
             >
               <Sparkles />
-              Gunakan
+              {t("generator.useBtn")}
             </Button>
           ) : (
             <Button
               size="sm"
-              onClick={() => void copy("Generator", value)}
+              onClick={() => void copy(copyLabel, value)}
               disabled={!value || disabled}
             >
               <Copy />
-              Salin
+              {t("common.copy")}
             </Button>
           )}
         </div>

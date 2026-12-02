@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 
+import { I18nProvider } from "@/lib/i18n";
 import { applyTheme, resolveTheme } from "@/lib/theme";
 import { router } from "@/router";
 import "@/styles/app.css";
@@ -16,7 +17,9 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <I18nProvider>
+      <RouterProvider router={router} />
+    </I18nProvider>
   </StrictMode>,
 );
 

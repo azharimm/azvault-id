@@ -19,18 +19,15 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 import {
   IMPORT_SOURCE_LABEL,
   parseImport,
   type ImportPreview,
   type ImportSource,
 } from "@/lib/import-export/importers";
-import {
-  PLAINTEXT_EXPORT_WARNING,
-  type PlaintextFormat,
-} from "@/lib/import-export/exporters";
+import type { PlaintextFormat } from "@/lib/import-export/exporters";
 import { formatSnapshotTime, shortHash } from "@/lib/storage/conflict";
-import { ITEM_TYPE_LABEL } from "@/lib/vault/items";
 import { useVault } from "@/lib/vault/provider";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +53,7 @@ export function ImportExportDialog({
   open: boolean;
   onClose: () => void;
 }) {
+  const { t, locale, localize } = useI18n();
   const {
     importItems,
     exportPlaintext,
@@ -117,7 +115,7 @@ export function ImportExportDialog({
   const handleFile = async (file: File) => {
     resetForNewFile();
     if (file.size > MAX_IMPORT_BYTES) {
-      setError("File terlalu besar (maksimal 5 MB).");
+      setError(t("importExport.fileTooLarge"));
       return;
     }
     try {
@@ -130,7 +128,9 @@ export function ImportExportDialog({
       setPickedFileName(file.name);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Gagal membaca file import.",
+        caught instanceof Error
+          ? localize(caught.message)
+          : t("importExport.readFailed"),
       );
     }
   };
@@ -160,10 +160,12 @@ export function ImportExportDialog({
     setNotice(null);
     try {
       await downloadCurrentVault();
-      setNotice("Salinan .vault terenkripsi diunduh.");
+      setNotice(t("importExport.backupNotice"));
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Gagal mengunduh backup.",
+        caught instanceof Error
+          ? localize(caught.message)
+          : t("importExport.backupFailed"),
       );
     }
   };
@@ -173,12 +175,14 @@ export function ImportExportDialog({
     setError(null);
     try {
       await exportPlaintext(pendingFormat);
-      setNotice(`Export plaintext .${pendingFormat} diunduh. Segera hapus!`);
+      setNotice(t("importExport.plaintextNotice", { format: pendingFormat }));
       setPendingFormat(null);
       setConsent(false);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Gagal export plaintext.",
+        caught instanceof Error
+          ? localize(caught.message)
+          : t("importExport.plaintextFailed"),
       );
     }
   };
@@ -190,13 +194,13 @@ export function ImportExportDialog({
     try {
       const found = await checkForSyncConflict();
       setNotice(
-        found
-          ? "Perubahan dari perangkat lain terdeteksi. Selesaikan konflik di dialog."
-          : "Tidak ada perubahan dari perangkat lain. Vault sinkron.",
+        found ? t("importExport.syncDetected") : t("importExport.syncClean"),
       );
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Gagal memeriksa file.",
+        caught instanceof Error
+          ? localize(caught.message)
+          : t("importExport.syncCheckFailed"),
       );
     } finally {
       setChecking(false);
@@ -204,6 +208,7 @@ export function ImportExportDialog({
   };
 
   const showPostImport = importedCount !== null;
+  const unknown = t("common.unknown");
 
   return (
     <div className="fixed inset-0 z-[64] flex items-center justify-center p-3 sm:p-6">
@@ -215,18 +220,18 @@ export function ImportExportDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Import Export"
+        aria-label={t("importExport.ariaLabel")}
         className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-paper-border bg-paper-card shadow-2xl dark:border-vault-border dark:bg-vault-card"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-paper-border bg-paper-card/95 px-4 py-3 backdrop-blur dark:border-vault-border dark:bg-vault-card/95">
           <h2 className="flex items-center gap-2 text-sm font-bold">
             <HardDrive className="size-4 text-brand-700 dark:text-brand-500" />
-            Import / Export
+            {t("importExport.title")}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
+            aria-label={t("common.close")}
             className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
           >
             <X className="size-4" />
@@ -237,11 +242,9 @@ export function ImportExportDialog({
           {/* Import wizard */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold">
-                Import dari Pengelola Sandi Lain
-              </p>
+              <p className="text-xs font-bold">{t("importExport.importTitle")}</p>
               <span className="text-[10px] text-paper-muted dark:text-vault-muted">
-                100% diproses di memori browser
+                {t("importExport.inMemoryBadge")}
               </span>
             </div>
 
@@ -270,8 +273,10 @@ export function ImportExportDialog({
             </div>
             <p className="text-[11px] text-paper-muted dark:text-vault-muted">
               {sourceHint
-                ? `Sumber: ${IMPORT_SOURCE_LABEL[sourceHint]}`
-                : "Tanpa pilihan sumber, format file dideteksi otomatis."}
+                ? t("importExport.sourceSelected", {
+                    source: IMPORT_SOURCE_LABEL[sourceHint],
+                  })
+                : t("importExport.sourceAuto")}
             </p>
 
             <div
@@ -282,10 +287,10 @@ export function ImportExportDialog({
             >
               <Upload className="mx-auto size-5 text-paper-muted dark:text-vault-muted" />
               <p className="mt-2 text-xs font-semibold">
-                Klik untuk pilih atau seret file ekspor ke sini
+                {t("importExport.dropzoneTitle")}
               </p>
               <p className="mt-1 text-[11px] text-paper-muted dark:text-vault-muted">
-                .csv / .json · tidak pernah diunggah ke server
+                {t("importExport.dropzoneHint")}
               </p>
               <input
                 ref={fileInputRef}
@@ -306,12 +311,14 @@ export function ImportExportDialog({
               <div className="space-y-1.5 rounded-xl border border-brass-500/40 bg-brass-50 p-3.5 text-[11px] text-brass-700 dark:bg-brass-700/15 dark:text-brass-400">
                 <p className="flex items-center gap-1.5 text-xs font-bold">
                   <AlertTriangle className="size-4" />
-                  Segera Hapus File {pickedFileName ?? "mentah"} Anda!
+                  {t("importExport.postImportTitle", {
+                    file: pickedFileName ?? t("importExport.postImportRawFile"),
+                  })}
                 </p>
                 <p className="leading-relaxed">
-                  {importedCount} item berhasil dienkripsi ke vault. Demi
-                  keamanan, hapus permanen file CSV/JSON yang tidak terenkripsi
-                  dari folder Downloads dan Trash komputer Anda.
+                  {t("importExport.postImportBody", {
+                    count: importedCount ?? 0,
+                  })}
                 </p>
               </div>
             ) : null}
@@ -320,8 +327,9 @@ export function ImportExportDialog({
               <div className="space-y-3 rounded-xl border border-paper-border p-3 dark:border-vault-border">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-bold">
-                    Preview Pemetaan Kolom · {preview.items.length} item siap
-                    diimpor
+                    {t("importExport.previewTitle", {
+                      count: preview.items.length,
+                    })}
                   </p>
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="size-3.5" />
@@ -334,10 +342,10 @@ export function ImportExportDialog({
                     <thead className="bg-paper-rail dark:bg-vault-rail">
                       <tr>
                         <th className="px-2.5 py-1.5 font-semibold">
-                          Kolom Sumber
+                          {t("importExport.sourceCol")}
                         </th>
                         <th className="px-2.5 py-1.5 font-semibold">
-                          Field AzVault
+                          {t("importExport.targetField")}
                         </th>
                       </tr>
                     </thead>
@@ -351,7 +359,7 @@ export function ImportExportDialog({
                             {row.targetField}
                             {row.description ? (
                               <span className="ml-1 text-[10px] text-paper-muted dark:text-vault-muted">
-                                · {row.description}
+                                · {localize(row.description)}
                               </span>
                             ) : null}
                           </td>
@@ -365,16 +373,24 @@ export function ImportExportDialog({
                   <table className="w-full text-left text-[11px]">
                     <thead className="bg-paper-rail dark:bg-vault-rail">
                       <tr>
-                        <th className="px-2.5 py-1.5 font-semibold">Judul</th>
                         <th className="px-2.5 py-1.5 font-semibold">
-                          Username
+                          {t("importExport.colTitle")}
                         </th>
                         <th className="px-2.5 py-1.5 font-semibold">
-                          Password
+                          {t("importExport.colUsername")}
                         </th>
-                        <th className="px-2.5 py-1.5 font-semibold">URL</th>
-                        <th className="px-2.5 py-1.5 font-semibold">Tipe</th>
-                        <th className="px-2.5 py-1.5 font-semibold">2FA</th>
+                        <th className="px-2.5 py-1.5 font-semibold">
+                          {t("importExport.colPassword")}
+                        </th>
+                        <th className="px-2.5 py-1.5 font-semibold">
+                          {t("importExport.colUrl")}
+                        </th>
+                        <th className="px-2.5 py-1.5 font-semibold">
+                          {t("importExport.colType")}
+                        </th>
+                        <th className="px-2.5 py-1.5 font-semibold">
+                          {t("importExport.col2fa")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-paper-border dark:divide-vault-border">
@@ -397,7 +413,11 @@ export function ImportExportDialog({
                             {item.type === "login" ? item.url || "—" : "—"}
                           </td>
                           <td className="px-2.5 py-1.5">
-                            {ITEM_TYPE_LABEL[item.type]}
+                            {item.type === "login"
+                              ? t("itemType.login")
+                              : item.type === "api_secret"
+                                ? t("itemType.api_secret")
+                                : t("itemType.secure_note")}
                           </td>
                           <td className="px-2.5 py-1.5">
                             {item.type === "login" && item.totpSecret ? (
@@ -415,26 +435,31 @@ export function ImportExportDialog({
                 </div>
                 {preview.items.length > PREVIEW_ROWS ? (
                   <p className="text-[10px] text-paper-muted dark:text-vault-muted">
-                    Menampilkan {PREVIEW_ROWS} dari {preview.items.length} item.
+                    {t("importExport.showingRows", {
+                      shown: PREVIEW_ROWS,
+                      total: preview.items.length,
+                    })}
                   </p>
                 ) : null}
 
                 {preview.warnings.length > 0 ? (
                   <ul className="space-y-1 text-[10px] text-brass-700 dark:text-brass-400">
                     {preview.warnings.slice(0, 6).map((warning) => (
-                      <li key={warning}>• {warning}</li>
+                      <li key={warning}>• {localize(warning)}</li>
                     ))}
                   </ul>
                 ) : null}
                 {preview.skipped > 0 ? (
                   <p className="text-[10px] text-paper-muted dark:text-vault-muted">
-                    {preview.skipped} baris dilewati (kosong/tidak dikenal).
+                    {t("importExport.skippedRows", { count: preview.skipped })}
                   </p>
                 ) : null}
 
                 <Button className="w-full" onClick={handleImport} disabled={busy}>
                   <ShieldAlert />
-                  Enkripsi &amp; Impor {preview.items.length} Item ke Vault
+                  {t("importExport.importBtn", {
+                    count: preview.items.length,
+                  })}
                 </Button>
               </div>
             ) : null}
@@ -450,7 +475,7 @@ export function ImportExportDialog({
 
           {/* Export */}
           <section className="space-y-2.5">
-            <p className="text-xs font-bold">Export Data Vault</p>
+            <p className="text-xs font-bold">{t("importExport.exportTitle")}</p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
@@ -459,10 +484,10 @@ export function ImportExportDialog({
               >
                 <p className="flex items-center gap-1.5 text-xs font-bold text-brand-700 dark:text-brand-500">
                   <Download className="size-3.5" />
-                  Backup Terenkripsi (.vault)
+                  {t("importExport.encryptedBackupTitle")}
                 </p>
                 <p className="mt-0.5 text-[11px] text-paper-muted dark:text-vault-muted">
-                  Aman disimpan di cloud atau USB drive.
+                  {t("importExport.encryptedBackupDesc")}
                 </p>
               </button>
               <button
@@ -475,10 +500,10 @@ export function ImportExportDialog({
               >
                 <p className="flex items-center gap-1.5 text-xs font-bold text-red-700 dark:text-red-400">
                   <FileJson className="size-3.5" />
-                  Export JSON Plaintext
+                  {t("importExport.plaintextJsonTitle")}
                 </p>
                 <p className="mt-0.5 text-[11px] text-paper-muted dark:text-vault-muted">
-                  Tidak terenkripsi! Butuh konfirmasi.
+                  {t("importExport.plaintextJsonDesc")}
                 </p>
               </button>
             </div>
@@ -491,9 +516,9 @@ export function ImportExportDialog({
               className="flex w-full items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-50/40 p-3 text-left text-xs font-bold text-red-700 transition-colors hover:border-red-500 dark:bg-red-950/20 dark:text-red-400"
             >
               <FileSpreadsheet className="size-3.5" />
-              Export CSV Plaintext
+              {t("importExport.plaintextCsvTitle")}
               <span className="ml-auto text-[10px] font-normal text-paper-muted dark:text-vault-muted">
-                Tidak terenkripsi
+                {t("importExport.plaintextCsvBadge")}
               </span>
             </button>
 
@@ -501,9 +526,11 @@ export function ImportExportDialog({
               <div className="space-y-2 rounded-xl border border-red-500/40 bg-red-50 p-3 text-[11px] text-red-700 dark:bg-red-950/25 dark:text-red-300">
                 <p className="flex items-center gap-1.5 text-xs font-bold">
                   <AlertTriangle className="size-4" />
-                  Peringatan Keamanan
+                  {t("importExport.securityWarningTitle")}
                 </p>
-                <p className="leading-relaxed">{PLAINTEXT_EXPORT_WARNING}</p>
+                <p className="leading-relaxed">
+                  {t("importExport.securityWarningBody")}
+                </p>
                 <label className="flex items-start gap-2 font-medium">
                   <input
                     type="checkbox"
@@ -512,8 +539,7 @@ export function ImportExportDialog({
                     className="mt-0.5 size-3.5 accent-red-600"
                   />
                   <span>
-                    Saya paham file .{pendingFormat} ini tidak terenkripsi dan
-                    akan segera menghapusnya.
+                    {t("importExport.consentLabel", { format: pendingFormat })}
                   </span>
                 </label>
                 <div className="flex items-center gap-2">
@@ -524,7 +550,9 @@ export function ImportExportDialog({
                     onClick={() => void handlePlaintextExport()}
                   >
                     <Download />
-                    Unduh .{pendingFormat}
+                    {t("importExport.downloadFormat", {
+                      format: pendingFormat,
+                    })}
                   </Button>
                   <Button
                     size="sm"
@@ -534,7 +562,7 @@ export function ImportExportDialog({
                       setConsent(false);
                     }}
                   >
-                    Batal
+                    {t("common.cancel")}
                   </Button>
                 </div>
               </div>
@@ -545,11 +573,13 @@ export function ImportExportDialog({
 
           {/* Sync status */}
           <section className="space-y-2">
-            <p className="text-xs font-bold">Status File &amp; Deteksi Konflik</p>
+            <p className="text-xs font-bold">
+              {t("importExport.syncStatusTitle")}
+            </p>
             <div className="grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-3">
               <div>
                 <span className="block text-paper-muted dark:text-vault-muted">
-                  File
+                  {t("importExport.fileLabel")}
                 </span>
                 <span className="mono-tabular block truncate font-semibold">
                   {fileName ?? "—"}
@@ -557,15 +587,17 @@ export function ImportExportDialog({
               </div>
               <div>
                 <span className="block text-paper-muted dark:text-vault-muted">
-                  Mode
+                  {t("importExport.modeLabel")}
                 </span>
                 <span className="font-semibold">
-                  {storageMode === "fs" ? "FS Access" : "Fallback"}
+                  {storageMode === "fs"
+                    ? t("importExport.modeFs")
+                    : t("importExport.modeFallback")}
                 </span>
               </div>
               <div>
                 <span className="block text-paper-muted dark:text-vault-muted">
-                  Checksum (SHA-256)
+                  {t("importExport.checksumLabel")}
                 </span>
                 <span className="mono-tabular font-semibold">
                   {diskSnapshot ? shortHash(diskSnapshot.hash) : "—"}
@@ -573,11 +605,15 @@ export function ImportExportDialog({
               </div>
               <div>
                 <span className="block text-paper-muted dark:text-vault-muted">
-                  Tulis Terakhir
+                  {t("importExport.lastWriteLabel")}
                 </span>
                 <span className="font-semibold">
                   {diskSnapshot
-                    ? formatSnapshotTime(diskSnapshot.lastModified)
+                    ? formatSnapshotTime(
+                        diskSnapshot.lastModified,
+                        locale,
+                        unknown,
+                      )
                     : "—"}
                 </span>
               </div>
@@ -589,12 +625,10 @@ export function ImportExportDialog({
               onClick={() => void handleCheckConflict()}
             >
               {checking ? <Loader2 className="animate-spin" /> : <HardDrive />}
-              Periksa Konflik Sync
+              {t("importExport.checkSyncBtn")}
             </Button>
             <p className="text-[10px] text-paper-muted dark:text-vault-muted">
-              Sebelum setiap penyimpanan, AzVault membandingkan hash file di
-              disk. Jika berubah, penyimpanan dibatalkan dan dialog konflik
-              muncul.
+              {t("importExport.syncStatusDesc")}
             </p>
           </section>
         </div>

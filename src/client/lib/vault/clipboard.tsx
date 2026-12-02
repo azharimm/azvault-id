@@ -10,6 +10,8 @@ import {
 } from "react";
 import { Check, Copy, Timer, X } from "lucide-react";
 
+import { useI18n } from "@/lib/i18n";
+
 /**
  * Clipboard with an auto-clear countdown. Every copy raises a toast with a
  * progress bar so the user can clear the clipboard immediately.
@@ -79,6 +81,7 @@ async function writeClipboard(text: string): Promise<boolean> {
 }
 
 export function ClipboardProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const [seconds, setSecondsState] = useState<number>(() => loadSeconds());
   const [toast, setToast] = useState<ToastState | null>(null);
   const [remainingMs, setRemainingMs] = useState(0);
@@ -183,11 +186,11 @@ export function ClipboardProvider({ children }: { children: ReactNode }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold">
-                  {toast.label} disalin
+                  {t("clipboard.copiedToast", { label: toast.label })}
                 </p>
                 <p className="mt-0.5 flex items-center gap-1 text-[11px] text-paper-muted dark:text-vault-muted">
                   <Timer className="size-3" />
-                  Clipboard dibersihkan dalam {remainingSeconds} detik
+                  {t("clipboard.clearingIn", { seconds: remainingSeconds })}
                 </p>
               </div>
               <button
@@ -195,12 +198,12 @@ export function ClipboardProvider({ children }: { children: ReactNode }) {
                 onClick={clearNow}
                 className="shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-500 dark:hover:bg-brand-900/30"
               >
-                Bersihkan
+                {t("clipboard.clearNow")}
               </button>
               <button
                 type="button"
                 onClick={dismiss}
-                aria-label="Tutup notifikasi"
+                aria-label={t("clipboard.dismissAria")}
                 className="shrink-0 rounded-md p-1 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
               >
                 <X className="size-3.5" />
@@ -241,15 +244,17 @@ export function CopyButton({
   className?: string;
   compact?: boolean;
 }) {
+  const { t } = useI18n();
   const { copy, justCopied } = useClipboard();
   const copied = justCopied === label;
   const Icon = copied ? Check : Copy;
+  const copyAria = t("clipboard.copyLabelAria", { label: label.toLowerCase() });
   return (
     <button
       type="button"
       onClick={() => void copy(label, value)}
-      title={`Salin ${label.toLowerCase()}`}
-      aria-label={`Salin ${label.toLowerCase()}`}
+      title={copyAria}
+      aria-label={copyAria}
       className={
         className ??
         `inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-paper-muted transition-colors hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink ${
@@ -258,7 +263,7 @@ export function CopyButton({
       }
     >
       <Icon className="size-3.5" />
-      {compact ? null : copied ? "Tersalin" : "Salin"}
+      {compact ? null : copied ? t("common.copied") : t("common.copy")}
     </button>
   );
 }

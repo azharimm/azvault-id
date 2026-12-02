@@ -2,6 +2,7 @@ import { AlertTriangle, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,8 +13,8 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = "Konfirmasi",
-  cancelLabel = "Batal",
+  confirmLabel,
+  cancelLabel,
   destructive = false,
   busy = false,
   onConfirm,
@@ -29,6 +30,9 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
+  const resolvedConfirm = confirmLabel ?? t("common.confirm");
+  const resolvedCancel = cancelLabel ?? t("common.cancel");
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -73,7 +77,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
+            aria-label={t("common.close")}
             className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
           >
             <X className="size-4" />
@@ -82,7 +86,7 @@ export function ConfirmDialog({
 
         <div className="flex items-center justify-end gap-2 px-5 py-4">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={busy}>
-            {cancelLabel}
+            {resolvedCancel}
           </Button>
           <Button
             variant={destructive ? "destructive" : "default"}
@@ -90,7 +94,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={busy}
           >
-            {confirmLabel}
+            {resolvedConfirm}
           </Button>
         </div>
       </div>

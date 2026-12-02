@@ -14,68 +14,82 @@ import {
 
 import { BrandWordmark, Logo } from "@/components/brand";
 import { GithubMark } from "@/components/icons/github-mark";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { LanguageToggle } from "@/components/language-toggle";
 import { REPO_URL, SiteFooter } from "@/components/site-footer";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { useI18n, type MessageKey } from "@/lib/i18n";
 
 export const Route = createFileRoute("/")({
   component: LandingPage,
 });
 
-const features = [
+const FEATURES: ReadonlyArray<{
+  icon: typeof HardDrive;
+  titleKey: MessageKey;
+  bodyKey: MessageKey;
+}> = [
   {
     icon: HardDrive,
-    title: "Local-First",
-    body: "Data utama selalu tinggal di perangkat kamu. Tidak ada server yang menyimpan sandi, tidak ada langganan.",
+    titleKey: "landing.feature.localFirst.title",
+    bodyKey: "landing.feature.localFirst.body",
   },
   {
     icon: ShieldCheck,
-    title: "Zero-Knowledge",
-    body: "Master password dan kunci dekripsi tidak pernah keluar dari browser. Kalau lupa, tidak ada reset akun.",
+    titleKey: "landing.feature.zeroKnowledge.title",
+    bodyKey: "landing.feature.zeroKnowledge.body",
   },
   {
     icon: KeyRound,
-    title: "Login, API Key & Note",
-    body: "Tiga tipe item inti: kredensial login, pasangan API key/env (salin sebagai .env), dan catatan aman.",
+    titleKey: "landing.feature.items.title",
+    bodyKey: "landing.feature.items.body",
   },
   {
     icon: Timer,
-    title: "Built-in TOTP (2FA)",
-    body: "Authenticator 2FA bawaan dengan kode 6-digit live dan countdown 30 detik. Tanpa aplikasi tambahan.",
+    titleKey: "landing.feature.totp.title",
+    bodyKey: "landing.feature.totp.body",
   },
   {
     icon: RefreshCw,
-    title: "Generator & BYOS Sync",
-    body: "Generator password/passphrase, plus sinkronisasi lewat cloud pribadi kamu (iCloud, Drive, Dropbox, Syncthing).",
+    titleKey: "landing.feature.byos.title",
+    bodyKey: "landing.feature.byos.body",
   },
   {
     icon: Upload,
-    title: "Import & Export",
-    body: "Migrasi mulus dari 1Password, Bitwarden, dan Chrome/Firefox, lalu export terenkripsi atau terbuka berkonfirmasi.",
+    titleKey: "landing.feature.importExport.title",
+    bodyKey: "landing.feature.importExport.body",
   },
-] as const;
+];
 
-const securityPoints = [
-  "Argon2id (memori \u2265 64 MB, iterasi \u2265 3)",
-  "AEAD XChaCha20-Poly1305",
-  "Atomic write: .tmp \u2192 fsync \u2192 rename",
-  "Auto-lock idle + clipboard auto-clear 30 detik",
-] as const;
+const SECURITY_POINT_KEYS: ReadonlyArray<MessageKey> = [
+  "landing.securityPoint1",
+  "landing.securityPoint2",
+  "landing.securityPoint3",
+  "landing.securityPoint4",
+];
 
 function LandingPage() {
+  const { t } = useI18n();
+
   return (
     <div className="min-h-screen bg-paper-bg text-paper-ink dark:bg-vault-bg dark:text-vault-ink">
       <header className="sticky top-0 z-40 border-b border-paper-border/80 bg-paper-bg/80 backdrop-blur dark:border-vault-border/80 dark:bg-vault-bg/80">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-6">
-          <Link to="/" aria-label="Beranda AzVault">
+          <Link to="/" aria-label={t("brand.homeAria")}>
             <BrandWordmark />
           </Link>
           <nav className="hidden items-center gap-6 text-sm font-medium text-paper-muted md:flex dark:text-vault-muted">
-            <a className="transition-colors hover:text-paper-ink dark:hover:text-vault-ink" href="#fitur">
-              Fitur
+            <a
+              className="transition-colors hover:text-paper-ink dark:hover:text-vault-ink"
+              href="#fitur"
+            >
+              {t("landing.navFeatures")}
             </a>
-            <a className="transition-colors hover:text-paper-ink dark:hover:text-vault-ink" href="#keamanan">
-              Keamanan
+            <a
+              className="transition-colors hover:text-paper-ink dark:hover:text-vault-ink"
+              href="#keamanan"
+            >
+              {t("landing.navSecurity")}
             </a>
             <a
               className="transition-colors hover:text-paper-ink dark:hover:text-vault-ink"
@@ -87,10 +101,11 @@ function LandingPage() {
             </a>
           </nav>
           <div className="flex items-center gap-2">
+            <LanguageToggle />
             <ThemeToggle />
             <Button asChild>
               <Link to="/vault">
-                Buka Vault
+                {t("landing.openVault")}
                 <ArrowRight />
               </Link>
             </Button>
@@ -108,34 +123,32 @@ function LandingPage() {
           <div className="mx-auto flex max-w-4xl flex-col items-center px-6 pt-20 pb-24 text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-700/20 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:border-brand-500/25 dark:bg-brand-900/30 dark:text-brand-500">
               <Sparkles className="size-3.5" />
-              MIT &middot; Local-First &middot; Zero-Knowledge
+              {t("landing.heroBadge")}
             </span>
             <h1 className="mt-6 text-4xl font-bold tracking-tight text-balance sm:text-5xl md:text-6xl">
-              Brankas sandi kamu, sepenuhnya di perangkat kamu.
+              {t("landing.heroTitle")}
             </h1>
             <p className="mt-6 max-w-2xl text-base text-paper-muted text-pretty sm:text-lg dark:text-vault-muted">
-              AzVault adalah password manager open-source yang ringan: enkripsi
-              penuh di sisi klien, data tersimpan sebagai file{" "}
-              <span className="mono-tabular">.vault</span> di cloud pribadi kamu,
-              tanpa akun, tanpa langganan.
+              {t("landing.heroSubtitleBefore")}
+              <span className="mono-tabular">.vault</span>
+              {t("landing.heroSubtitleAfter")}
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <Button asChild size="lg">
                 <Link to="/vault">
-                  Buka Vault
+                  {t("landing.openVault")}
                   <ArrowRight />
                 </Link>
               </Button>
               <Button asChild size="lg" variant="outline">
                 <a href={REPO_URL} target="_blank" rel="noreferrer">
                   <GithubMark />
-                  Lihat di GitHub
+                  {t("landing.viewGithub")}
                 </a>
               </Button>
             </div>
             <p className="mt-5 text-xs text-paper-muted dark:text-vault-muted">
-              Berjalan offline sebagai PWA &middot; Tanpa biaya &middot; Tanpa
-              pelacakan
+              {t("landing.heroFootnote")}
             </p>
           </div>
         </section>
@@ -144,25 +157,26 @@ function LandingPage() {
         <section id="fitur" className="mx-auto max-w-6xl px-6 pb-24">
           <div className="max-w-2xl">
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              Semua yang kamu butuhkan, tanpa kompromi.
+              {t("landing.featuresTitle")}
             </h2>
             <p className="mt-3 text-paper-muted dark:text-vault-muted">
-              Fitur inti MVP v1.0 dirancang untuk alur cepat: buka, cari, dan
-              salin dalam hitungan detik.
+              {t("landing.featuresSubtitle")}
             </p>
           </div>
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map((feature) => (
+            {FEATURES.map((feature) => (
               <div
-                key={feature.title}
+                key={feature.titleKey}
                 className="rounded-2xl border border-paper-border bg-paper-card p-6 shadow-sm transition-colors dark:border-vault-border dark:bg-vault-card"
               >
                 <span className="inline-flex size-10 items-center justify-center rounded-xl border border-brand-700/20 bg-brand-50 text-brand-700 dark:border-brand-500/20 dark:bg-brand-900/30 dark:text-brand-500">
                   <feature.icon className="size-5" />
                 </span>
-                <h3 className="mt-4 text-base font-semibold">{feature.title}</h3>
+                <h3 className="mt-4 text-base font-semibold">
+                  {t(feature.titleKey)}
+                </h3>
                 <p className="mt-1.5 text-sm text-paper-muted dark:text-vault-muted">
-                  {feature.body}
+                  {t(feature.bodyKey)}
                 </p>
               </div>
             ))}
@@ -178,21 +192,23 @@ function LandingPage() {
             <div>
               <span className="inline-flex items-center gap-2 text-sm font-semibold text-brass-700 dark:text-brass-400">
                 <Fingerprint className="size-4" />
-                Bagaimana keamanannya?
+                {t("landing.securityBadge")}
               </span>
               <h2 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
-                Kriptografi kelas industri, transparan &amp; dapat diaudit.
+                {t("landing.securityTitle")}
               </h2>
               <p className="mt-4 text-paper-muted dark:text-vault-muted">
-                Seluruh proses enkripsi berjalan di browser kamu. Format file{" "}
-                <span className="mono-tabular">.vault</span> terbuka dan
-                terdokumentasi, jadi siapa pun bisa memverifikasinya.
+                {t("landing.securityBodyBefore")}
+                <span className="mono-tabular">.vault</span>
+                {t("landing.securityBodyAfter")}
               </p>
               <ul className="mt-6 space-y-2.5">
-                {securityPoints.map((point) => (
-                  <li key={point} className="flex items-start gap-2.5 text-sm">
+                {SECURITY_POINT_KEYS.map((pointKey) => (
+                  <li key={pointKey} className="flex items-start gap-2.5 text-sm">
                     <Check className="mt-0.5 size-4 shrink-0 text-brand-700 dark:text-brand-500" />
-                    <span className="mono-tabular text-[13px]">{point}</span>
+                    <span className="mono-tabular text-[13px]">
+                      {t(pointKey)}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -215,17 +231,17 @@ function LandingPage() {
         <section className="mx-auto max-w-4xl px-6 py-24 text-center">
           <Logo className="mx-auto size-12 rounded-2xl shadow-sm" />
           <h2 className="mt-6 text-3xl font-bold tracking-tight text-balance">
-            Siap mengunci sandi kamu di perangkat sendiri?
+            {t("landing.ctaTitle")}
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-paper-muted dark:text-vault-muted">
-            Buat vault baru atau buka file{" "}
-            <span className="mono-tabular">.vault</span> yang sudah ada. Tanpa
-            daftar akun, tanpa email.
+            {t("landing.ctaBodyBefore")}
+            <span className="mono-tabular">.vault</span>
+            {t("landing.ctaBodyAfter")}
           </p>
           <div className="mt-8 flex justify-center">
             <Button asChild size="lg">
               <Link to="/vault">
-                Mulai Sekarang
+                {t("landing.ctaButton")}
                 <ArrowRight />
               </Link>
             </Button>

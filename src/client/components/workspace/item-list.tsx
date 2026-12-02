@@ -9,11 +9,8 @@ import {
 } from "lucide-react";
 
 import type { VaultItem } from "@/lib/crypto/types";
-import {
-  ENVIRONMENT_LABEL,
-  ITEM_TYPE_LABEL,
-  itemSubtitle,
-} from "@/lib/vault/items";
+import { useI18n } from "@/lib/i18n";
+import { ENVIRONMENT_LABEL } from "@/lib/vault/items";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICON = {
@@ -31,7 +28,30 @@ function ItemRow({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const { t } = useI18n();
   const Icon = TYPE_ICON[item.type];
+
+  const subtitle = (() => {
+    if (item.type === "login") {
+      return item.username || item.url || t("itemType.login");
+    }
+    if (item.type === "api_secret") {
+      const count = item.pairs.filter((pair) => pair.key).length;
+      return [item.service, t("itemList.keyCount", { count })]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    const firstLine = item.content.split("\n", 1)[0] ?? "";
+    return firstLine || t("itemList.fallbackNote");
+  })();
+
+  const typeLabel =
+    item.type === "login"
+      ? t("itemType.login")
+      : item.type === "api_secret"
+        ? t("itemType.api_secret")
+        : t("itemType.secure_note");
+
   return (
     <button
       type="button"
@@ -63,12 +83,12 @@ function ItemRow({
         </span>
         <span className="mt-0.5 flex items-center gap-1.5">
           <span className="truncate text-[11px] text-paper-muted dark:text-vault-muted">
-            {itemSubtitle(item)}
+            {subtitle}
           </span>
         </span>
         <span className="mt-1 flex flex-wrap items-center gap-1">
           <span className="rounded bg-paper-rail px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-paper-muted dark:bg-vault-rail dark:text-vault-muted">
-            {ITEM_TYPE_LABEL[item.type]}
+            {typeLabel}
           </span>
           {item.type === "api_secret" && item.environment ? (
             <span className="rounded bg-brass-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-brass-700 dark:bg-brass-700/20 dark:text-brass-400">
@@ -115,6 +135,8 @@ export function ItemList({
   hasFilters: boolean;
   onClearFilters: () => void;
 }) {
+  const { t } = useI18n();
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-paper-bg dark:bg-vault-bg">
       <div className="flex items-center gap-2 border-b border-paper-border px-3 py-2.5 dark:border-vault-border">
@@ -124,14 +146,14 @@ export function ItemList({
             type="search"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
-            placeholder="Cari item, tag, URL…"
+            placeholder={t("itemList.searchPlaceholder")}
             className="w-full rounded-lg border border-paper-border bg-paper-card py-1.5 pl-8 pr-8 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-vault-border dark:bg-vault-card dark:focus:border-brand-500"
           />
           {query ? (
             <button
               type="button"
               onClick={() => onQueryChange("")}
-              aria-label="Bersihkan pencarian"
+              aria-label={t("itemList.clearSearchAria")}
               className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
             >
               <X className="size-3.5" />
@@ -141,7 +163,7 @@ export function ItemList({
         <button
           type="button"
           onClick={onOpenNew}
-          aria-label="Item baru"
+          aria-label={t("itemList.newItemAria")}
           className="rounded-lg border border-paper-border bg-paper-card p-1.5 text-paper-muted hover:border-brand-600/40 hover:text-paper-ink sm:hidden dark:border-vault-border dark:bg-vault-card dark:text-vault-muted dark:hover:text-vault-ink"
         >
           <Plus className="size-4" />
@@ -149,14 +171,14 @@ export function ItemList({
       </div>
 
       <div className="flex items-center justify-between px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-vault-muted">
-        <span>{items.length} item</span>
+        <span>{t("itemList.countItems", { count: items.length })}</span>
         {hasFilters ? (
           <button
             type="button"
             onClick={onClearFilters}
             className="font-medium text-brand-700 hover:underline dark:text-brand-500"
           >
-            Reset filter
+            {t("itemList.resetFilter")}
           </button>
         ) : null}
       </div>
@@ -180,12 +202,14 @@ export function ItemList({
               <Search className="size-5" />
             </span>
             <p className="mt-3 text-sm font-semibold">
-              {totalCount === 0 ? "Vault masih kosong" : "Tidak ada hasil"}
+              {totalCount === 0
+                ? t("itemList.emptyTitle")
+                : t("itemList.noResultsTitle")}
             </p>
             <p className="mt-1 max-w-[16rem] text-xs text-paper-muted dark:text-vault-muted">
               {totalCount === 0
-                ? "Tambahkan Login, API Key, atau Secure Note pertama kamu."
-                : "Coba kata kunci lain atau reset filter."}
+                ? t("itemList.emptyDesc")
+                : t("itemList.noResultsDesc")}
             </p>
             {totalCount === 0 ? (
               <button
@@ -194,7 +218,7 @@ export function ItemList({
                 className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-brand-50 hover:bg-brand-800 dark:bg-brand-600"
               >
                 <Plus className="size-3.5" />
-                Buat item pertama
+                {t("itemList.createFirstBtn")}
               </button>
             ) : null}
           </div>

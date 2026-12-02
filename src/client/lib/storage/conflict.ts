@@ -64,9 +64,13 @@ export function shortHash(hash: string): string {
   return `${hash.slice(0, 8)}…${hash.slice(-4)}`;
 }
 
-export function formatSnapshotTime(lastModified: number): string {
-  if (!lastModified) return "tidak diketahui";
-  return new Date(lastModified).toLocaleString("id-ID");
+export function formatSnapshotTime(
+  lastModified: number,
+  locale = "id-ID",
+  unknownLabel = "tidak diketahui",
+): string {
+  if (!lastModified) return unknownLabel;
+  return new Date(lastModified).toLocaleString(locale);
 }
 
 /**

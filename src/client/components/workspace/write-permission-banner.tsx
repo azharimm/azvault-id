@@ -2,6 +2,7 @@ import { Download, Loader2, ShieldAlert, X } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 import { useVault } from "@/lib/vault/provider";
 
 /**
@@ -10,23 +11,22 @@ import { useVault } from "@/lib/vault/provider";
  * (a user gesture is required) or download a fresh copy of the vault.
  */
 export function WritePermissionBanner() {
+  const { t } = useI18n();
   const { writePermission, fileName, requestWriteAccess, downloadCurrentVault } =
     useVault();
   const [dismissed, setDismissed] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [deniedAgain, setDeniedAgain] = useState(false);
 
   if (writePermission !== "denied" || dismissed) return null;
 
   const askAgain = async () => {
     setAsking(true);
-    setNote(null);
+    setDeniedAgain(false);
     try {
       const granted = await requestWriteAccess();
       if (!granted) {
-        setNote(
-          "Masih ditolak. Unduh salinan .vault dulu agar perubahan tidak hilang.",
-        );
+        setDeniedAgain(true);
       }
     } finally {
       setAsking(false);
@@ -40,12 +40,12 @@ export function WritePermissionBanner() {
     >
       <ShieldAlert className="size-4 shrink-0" />
       <p className="min-w-0 flex-1">
-        <span className="font-semibold">Izin tulis file ditolak.</span> AzVault
-        tidak bisa menyimpan perubahan ke{" "}
+        <span className="font-semibold">{t("writeBanner.title")}</span>{" "}
+        {t("writeBanner.body")}
         <span className="mono-tabular font-medium">
-          {fileName ?? "file .vault"}
+          {fileName ?? t("writeBanner.defaultFile")}
         </span>
-        .{note ? <span> {note}</span> : null}
+        .{deniedAgain ? <span> {t("writeBanner.stillDenied")}</span> : null}
       </p>
       <div className="flex items-center gap-2">
         <Button
@@ -55,7 +55,7 @@ export function WritePermissionBanner() {
           disabled={asking}
         >
           {asking ? <Loader2 className="animate-spin" /> : null}
-          Minta izin tulis
+          {t("writeBanner.askAgainBtn")}
         </Button>
         <Button
           size="sm"
@@ -63,12 +63,12 @@ export function WritePermissionBanner() {
           onClick={() => void downloadCurrentVault()}
         >
           <Download />
-          Unduh salinan .vault
+          {t("writeBanner.downloadBtn")}
         </Button>
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          aria-label="Tutup peringatan izin tulis"
+          aria-label={t("writeBanner.dismissAria")}
           className="rounded-lg p-1.5 transition-colors hover:bg-brass-500/10"
         >
           <X className="size-3.5" />

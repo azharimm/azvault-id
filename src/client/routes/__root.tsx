@@ -1,6 +1,7 @@
 import { Link, createRootRoute, Outlet } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -12,20 +13,20 @@ function RootLayout() {
 }
 
 function NotFound() {
+  const { t } = useI18n();
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
       <p className="mono-tabular text-sm text-muted-foreground">404</p>
-      <h1 className="text-2xl font-bold">Halaman tidak ditemukan</h1>
+      <h1 className="text-2xl font-bold">{t("notFound.title")}</h1>
       <p className="max-w-md text-sm text-muted-foreground">
-        Tautan yang kamu buka tidak ada. Kembali ke beranda atau langsung buka
-        brankas kamu.
+        {t("notFound.body")}
       </p>
       <div className="flex gap-2">
         <Button asChild variant="outline">
-          <Link to="/">Ke Beranda</Link>
+          <Link to="/">{t("notFound.goHome")}</Link>
         </Button>
         <Button asChild>
-          <Link to="/vault">Buka Vault</Link>
+          <Link to="/vault">{t("notFound.openVault")}</Link>
         </Button>
       </div>
     </div>

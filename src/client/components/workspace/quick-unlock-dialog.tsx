@@ -2,6 +2,7 @@ import { LockKeyhole, ShieldCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 import {
   MAX_QUICK_PIN_DIGITS,
   MIN_QUICK_PIN_DIGITS,
@@ -18,6 +19,7 @@ export function QuickUnlockDialog({
   open: boolean;
   onClose: () => void;
 }) {
+  const { t, localize } = useI18n();
   const { quickUnlockActive, enableQuickUnlock, disableQuickUnlock } =
     useVault();
   const [pin, setPin] = useState("");
@@ -47,7 +49,7 @@ export function QuickUnlockDialog({
   const handleEnable = async () => {
     setError(null);
     if (pin !== confirmPin) {
-      setError("Konfirmasi PIN tidak cocok.");
+      setError(t("quickUnlock.mismatch"));
       return;
     }
     setBusy(true);
@@ -57,7 +59,11 @@ export function QuickUnlockDialog({
       setConfirmPin("");
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Gagal mengaktifkan PIN.");
+      setError(
+        caught instanceof Error
+          ? localize(caught.message)
+          : t("quickUnlock.enableFailed"),
+      );
     } finally {
       setBusy(false);
     }
@@ -73,18 +79,18 @@ export function QuickUnlockDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Quick Unlock PIN"
+        aria-label={t("quickUnlock.ariaLabel")}
         className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-2xl dark:border-vault-border dark:bg-vault-card"
       >
         <div className="flex items-center justify-between gap-2 border-b border-paper-border px-4 py-3 dark:border-vault-border">
           <h2 className="flex items-center gap-2 text-sm font-bold">
             <LockKeyhole className="size-4 text-brand-700 dark:text-brand-500" />
-            Quick Unlock (PIN)
+            {t("quickUnlock.title")}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
+            aria-label={t("common.close")}
             className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
           >
             <X className="size-4" />
@@ -96,10 +102,7 @@ export function QuickUnlockDialog({
             <>
               <div className="flex items-start gap-2 rounded-lg border border-brand-500/30 bg-brand-50 px-2.5 py-2 text-xs text-brand-800 dark:bg-brand-900/25 dark:text-brand-400">
                 <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-                <span>
-                  PIN cepat aktif untuk sesi ini. Auto-lock akan meminta PIN,
-                  bukan Master Password.
-                </span>
+                <span>{t("quickUnlock.activeInfo")}</span>
               </div>
               <Button
                 variant="destructive"
@@ -110,25 +113,30 @@ export function QuickUnlockDialog({
                   onClose();
                 }}
               >
-                Nonaktifkan PIN cepat
+                {t("quickUnlock.disableBtn")}
               </Button>
             </>
           ) : (
             <>
               <p className="text-[11px] text-paper-muted dark:text-vault-muted">
-                PIN {MIN_QUICK_PIN_DIGITS}–{MAX_QUICK_PIN_DIGITS} digit untuk
-                membuka lagi setelah auto-lock. Hanya di memori sesi ini — tidak
-                ditulis ke disk. Setelah reload, gunakan Master Password.
+                {t("quickUnlock.setupInfo", {
+                  min: MIN_QUICK_PIN_DIGITS,
+                  max: MAX_QUICK_PIN_DIGITS,
+                })}
               </p>
               <input
                 type="password"
                 inputMode="numeric"
                 value={pin}
                 onChange={(event) =>
-                  setPin(event.target.value.replace(/\D/g, "").slice(0, MAX_QUICK_PIN_DIGITS))
+                  setPin(
+                    event.target.value
+                      .replace(/\D/g, "")
+                      .slice(0, MAX_QUICK_PIN_DIGITS),
+                  )
                 }
-                placeholder="PIN"
-                aria-label="PIN baru"
+                placeholder={t("quickUnlock.pinPlaceholder")}
+                aria-label={t("quickUnlock.newPinAria")}
                 autoFocus
                 className={INPUT_CLASS}
               />
@@ -138,11 +146,13 @@ export function QuickUnlockDialog({
                 value={confirmPin}
                 onChange={(event) =>
                   setConfirmPin(
-                    event.target.value.replace(/\D/g, "").slice(0, MAX_QUICK_PIN_DIGITS),
+                    event.target.value
+                      .replace(/\D/g, "")
+                      .slice(0, MAX_QUICK_PIN_DIGITS),
                   )
                 }
-                placeholder="Ulangi PIN"
-                aria-label="Konfirmasi PIN"
+                placeholder={t("quickUnlock.repeatPinPlaceholder")}
+                aria-label={t("quickUnlock.confirmPinAria")}
                 className={INPUT_CLASS}
               />
               {error ? (
@@ -161,7 +171,7 @@ export function QuickUnlockDialog({
                 }
               >
                 <LockKeyhole />
-                Aktifkan PIN cepat
+                {t("quickUnlock.enableBtn")}
               </Button>
             </>
           )}

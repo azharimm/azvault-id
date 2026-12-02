@@ -20,11 +20,8 @@ import type {
   VaultApiSecretItem,
   VaultItem,
 } from "@/lib/crypto/types";
-import {
-  ITEM_TYPE_LABEL,
-  createEmptyItem,
-  normalizeItem,
-} from "@/lib/vault/items";
+import { useI18n, type MessageKey } from "@/lib/i18n";
+import { createEmptyItem, normalizeItem } from "@/lib/vault/items";
 import { cn } from "@/lib/utils";
 
 const INPUT_CLASS =
@@ -32,12 +29,12 @@ const INPUT_CLASS =
 
 const TYPE_OPTIONS: Array<{
   value: ItemType;
-  label: string;
+  labelKey: MessageKey;
   icon: typeof KeyRound;
 }> = [
-  { value: "login", label: "Login", icon: KeyRound },
-  { value: "api_secret", label: "API Key", icon: Server },
-  { value: "secure_note", label: "Note", icon: FileText },
+  { value: "login", labelKey: "itemType.loginShort", icon: KeyRound },
+  { value: "api_secret", labelKey: "itemType.apiSecretShort", icon: Server },
+  { value: "secure_note", labelKey: "itemType.noteShort", icon: FileText },
 ];
 
 function Field({
@@ -77,6 +74,7 @@ export function ItemForm({
   onClose: () => void;
   onSave: (item: VaultItem) => void;
 }) {
+  const { t } = useI18n();
   const [item, setItem] = useState<VaultItem>(() =>
     initial ? structuredClone(initial) : createEmptyItem(defaultType),
   );
@@ -116,7 +114,7 @@ export function ItemForm({
   const handleSubmit = () => {
     const title = item.title.trim();
     if (!title) {
-      setError("Judul wajib diisi.");
+      setError(t("itemForm.titleRequired"));
       return;
     }
     const tags = tagsInput
@@ -135,6 +133,13 @@ export function ItemForm({
     [tagsInput],
   );
 
+  const itemTypeLabel =
+    item.type === "login"
+      ? t("itemType.login")
+      : item.type === "api_secret"
+        ? t("itemType.api_secret")
+        : t("itemType.secure_note");
+
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6">
       <div
@@ -145,17 +150,17 @@ export function ItemForm({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={mode === "create" ? "Item baru" : "Edit item"}
+        aria-label={mode === "create" ? t("itemForm.newAria") : t("itemForm.editAria")}
         className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-xl dark:border-vault-border dark:bg-vault-card"
       >
         <div className="flex items-center justify-between gap-2 border-b border-paper-border px-4 py-3 dark:border-vault-border">
           <h2 className="text-sm font-bold">
-            {mode === "create" ? "Item Baru" : "Edit Item"}
+            {mode === "create" ? t("itemForm.newTitle") : t("itemForm.editTitle")}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
+            aria-label={t("common.close")}
             className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
           >
             <X className="size-4" />
@@ -165,7 +170,7 @@ export function ItemForm({
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
           {mode === "create" ? (
             <div className="grid grid-cols-3 gap-1.5">
-              {TYPE_OPTIONS.map(({ value, label, icon: Icon }) => (
+              {TYPE_OPTIONS.map(({ value, labelKey, icon: Icon }) => (
                 <button
                   key={value}
                   type="button"
@@ -178,34 +183,34 @@ export function ItemForm({
                   )}
                 >
                   <Icon className="size-3.5" />
-                  {label}
+                  {t(labelKey)}
                 </button>
               ))}
             </div>
           ) : (
             <p className="text-[11px] text-paper-muted dark:text-vault-muted">
-              Tipe: {ITEM_TYPE_LABEL[item.type]}
+              {t("itemForm.typeLabel", { type: itemTypeLabel })}
             </p>
           )}
 
-          <Field label="Judul">
+          <Field label={t("itemForm.titleLabel")}>
             <input
               type="text"
               value={item.title}
               onChange={(event) => updateCommon({ title: event.target.value })}
-              placeholder="Contoh: GitHub, AWS Production, Catatan Wi-Fi"
+              placeholder={t("itemForm.titlePlaceholder")}
               className={INPUT_CLASS}
               autoFocus
             />
           </Field>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Tag" hint="Pisahkan dengan koma">
+            <Field label={t("itemForm.tagsLabel")} hint={t("itemForm.tagsHint")}>
               <input
                 type="text"
                 value={tagsInput}
                 onChange={(event) => setTagsInput(event.target.value)}
-                placeholder="dev, cloud"
+                placeholder={t("itemForm.tagsPlaceholder")}
                 className={INPUT_CLASS}
               />
             </Field>
@@ -216,7 +221,7 @@ export function ItemForm({
                 aria-hidden="true"
                 className="mb-1 block select-none text-[11px] font-semibold text-transparent"
               >
-                Favorit
+                {t("itemForm.favorite")}
               </span>
               <label className="flex min-h-[38px] w-full cursor-pointer items-center gap-2 rounded-lg border border-paper-border px-2.5 py-2 text-sm dark:border-vault-border">
                 <input
@@ -228,7 +233,7 @@ export function ItemForm({
                   className="size-3.5 accent-brand-700"
                 />
                 <Star className="size-3.5 text-brass-500" />
-                Favorit
+                {t("itemForm.favorite")}
               </label>
             </div>
           </div>
@@ -236,7 +241,7 @@ export function ItemForm({
           {item.type === "login" ? (
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="Username / Email">
+                <Field label={t("itemForm.usernameLabel")}>
                   <input
                     type="text"
                     value={item.username ?? ""}
@@ -248,7 +253,7 @@ export function ItemForm({
                     autoComplete="off"
                   />
                 </Field>
-                <Field label="URL / Domain">
+                <Field label={t("itemForm.urlLabel")}>
                   <input
                     type="text"
                     value={item.url ?? ""}
@@ -261,7 +266,7 @@ export function ItemForm({
                   />
                 </Field>
               </div>
-              <Field label="Password">
+              <Field label={t("itemForm.passwordLabel")}>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="text"
@@ -269,7 +274,7 @@ export function ItemForm({
                     onChange={(event) =>
                       setItem({ ...item, password: event.target.value })
                     }
-                    placeholder="Password akun"
+                    placeholder={t("itemForm.passwordPlaceholder")}
                     className={cn(INPUT_CLASS, "mono-tabular flex-1")}
                     autoComplete="new-password"
                     spellCheck={false}
@@ -277,8 +282,8 @@ export function ItemForm({
                   <button
                     type="button"
                     onClick={() => setGenOpen(true)}
-                    aria-label="Generate password"
-                    title="Generate password"
+                    aria-label={t("itemForm.generatePassword")}
+                    title={t("itemForm.generatePassword")}
                     className="shrink-0 rounded-lg border border-paper-border p-2 text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink"
                   >
                     <Dices className="size-4" />
@@ -286,8 +291,8 @@ export function ItemForm({
                 </div>
               </Field>
               <Field
-                label="2FA Secret (opsional)"
-                hint="Base32 atau tempel URI otpauth://totp/..."
+                label={t("itemForm.totpLabel")}
+                hint={t("itemForm.totpHint")}
               >
                 <input
                   type="text"
@@ -301,7 +306,7 @@ export function ItemForm({
                   spellCheck={false}
                 />
               </Field>
-              <Field label="Catatan">
+              <Field label={t("itemForm.notesLabel")}>
                 <textarea
                   value={item.notes ?? ""}
                   onChange={(event) =>
@@ -309,7 +314,7 @@ export function ItemForm({
                   }
                   rows={2}
                   className={INPUT_CLASS}
-                  placeholder="Catatan tambahan…"
+                  placeholder={t("itemForm.notesPlaceholder")}
                 />
               </Field>
             </>
@@ -318,18 +323,18 @@ export function ItemForm({
           {item.type === "api_secret" ? (
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="Service">
+                <Field label={t("itemForm.serviceLabel")}>
                   <input
                     type="text"
                     value={item.service ?? ""}
                     onChange={(event) =>
                       setItem({ ...item, service: event.target.value })
                     }
-                    placeholder="AWS, Stripe, Supabase"
+                    placeholder={t("itemForm.servicePlaceholder")}
                     className={INPUT_CLASS}
                   />
                 </Field>
-                <Field label="Environment">
+                <Field label={t("itemForm.envLabel")}>
                   <select
                     value={item.environment ?? "prod"}
                     onChange={(event) =>
@@ -351,7 +356,7 @@ export function ItemForm({
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <span className="text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                    Key / Value
+                    {t("itemForm.keyValueLabel")}
                   </span>
                   <button
                     type="button"
@@ -363,7 +368,7 @@ export function ItemForm({
                     }
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-500"
                   >
-                    <Plus className="size-3" /> Tambah baris
+                    <Plus className="size-3" /> {t("itemForm.addRow")}
                   </button>
                 </div>
                 <div className="space-y-1.5">
@@ -377,7 +382,7 @@ export function ItemForm({
                           pairs[index] = { ...pair, key: event.target.value };
                           setItem({ ...item, pairs });
                         }}
-                        placeholder="API_KEY"
+                        placeholder={t("itemForm.keyPlaceholder")}
                         className={cn(INPUT_CLASS, "mono-tabular w-2/5")}
                         spellCheck={false}
                       />
@@ -393,7 +398,7 @@ export function ItemForm({
                             };
                             setItem({ ...item, pairs });
                           }}
-                          placeholder="value"
+                          placeholder={t("itemForm.valuePlaceholder")}
                           className={cn(INPUT_CLASS, "mono-tabular w-full pr-9")}
                           spellCheck={false}
                           autoComplete="off"
@@ -408,13 +413,13 @@ export function ItemForm({
                           }
                           aria-label={
                             revealedPairs[index]
-                              ? "Sembunyikan nilai"
-                              : "Tampilkan nilai"
+                              ? t("itemForm.hideValueAria")
+                              : t("itemForm.showValueAria")
                           }
                           title={
                             revealedPairs[index]
-                              ? "Sembunyikan nilai"
-                              : "Tampilkan nilai"
+                              ? t("itemForm.hideValueAria")
+                              : t("itemForm.showValueAria")
                           }
                           className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-paper-muted transition-colors hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
                         >
@@ -434,7 +439,7 @@ export function ItemForm({
                             pairs: item.pairs.filter((_, i) => i !== index),
                           });
                         }}
-                        aria-label="Hapus baris"
+                        aria-label={t("itemForm.removeRowAria")}
                         className="rounded p-1.5 text-paper-muted hover:text-red-600 dark:text-vault-muted"
                       >
                         <Trash2 className="size-3.5" />
@@ -444,7 +449,7 @@ export function ItemForm({
                 </div>
               </div>
 
-              <Field label="Catatan">
+              <Field label={t("itemForm.notesLabel")}>
                 <textarea
                   value={item.notes ?? ""}
                   onChange={(event) =>
@@ -458,7 +463,7 @@ export function ItemForm({
           ) : null}
 
           {item.type === "secure_note" ? (
-            <Field label="Isi Catatan">
+            <Field label={t("itemForm.noteContentLabel")}>
               <textarea
                 value={item.content}
                 onChange={(event) =>
@@ -466,7 +471,7 @@ export function ItemForm({
                 }
                 rows={8}
                 className={cn(INPUT_CLASS, "mono-tabular")}
-                placeholder="Teks bebas terenkripsi…"
+                placeholder={t("itemForm.noteContentPlaceholder")}
               />
             </Field>
           ) : null}
@@ -493,11 +498,13 @@ export function ItemForm({
 
         <div className="flex items-center justify-end gap-2 border-t border-paper-border px-4 py-3 dark:border-vault-border">
           <Button variant="ghost" size="sm" onClick={onClose}>
-            Batal
+            {t("common.cancel")}
           </Button>
           <Button size="sm" onClick={handleSubmit}>
             <Save />
-            {mode === "create" ? "Simpan Item" : "Simpan Perubahan"}
+            {mode === "create"
+              ? t("itemForm.saveItem")
+              : t("itemForm.saveChanges")}
           </Button>
         </div>
       </div>

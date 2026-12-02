@@ -17,6 +17,7 @@ import { useState } from "react";
 import { QuickUnlockDialog } from "@/components/workspace/quick-unlock-dialog";
 import { Button } from "@/components/ui/button";
 import type { ItemType } from "@/lib/crypto/types";
+import { useI18n, type MessageKey } from "@/lib/i18n";
 import {
   MAX_AUTO_LOCK_MINUTES,
   MIN_AUTO_LOCK_MINUTES,
@@ -28,14 +29,14 @@ export type NavFilter = ItemType | "all" | "favorite";
 
 const CATEGORIES: Array<{
   key: NavFilter;
-  label: string;
+  labelKey: MessageKey;
   icon: typeof LayoutList;
 }> = [
-  { key: "all", label: "Semua Item", icon: LayoutList },
-  { key: "favorite", label: "Favorit", icon: Star },
-  { key: "login", label: "Login & 2FA", icon: KeyRound },
-  { key: "api_secret", label: "API Key / Env", icon: Server },
-  { key: "secure_note", label: "Secure Note", icon: FileText },
+  { key: "all", labelKey: "sidebar.allItems", icon: LayoutList },
+  { key: "favorite", labelKey: "sidebar.favorites", icon: Star },
+  { key: "login", labelKey: "sidebar.login2fa", icon: KeyRound },
+  { key: "api_secret", labelKey: "sidebar.apiKeyEnv", icon: Server },
+  { key: "secure_note", labelKey: "sidebar.secureNote", icon: FileText },
 ];
 
 export function SidebarNav({
@@ -59,6 +60,7 @@ export function SidebarNav({
   onNavigate?: () => void;
   onOpenImportExport: () => void;
 }) {
+  const { t } = useI18n();
   const {
     autoLockMinutes,
     setAutoLockMinutes,
@@ -86,15 +88,15 @@ export function SidebarNav({
     <nav className="flex h-full flex-col gap-4 overflow-y-auto p-3">
       <Button onClick={onOpenNew} className="w-full justify-start">
         <Plus />
-        Item Baru
+        {t("sidebar.newItem")}
       </Button>
 
       <div>
         <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-vault-muted">
-          Kategori
+          {t("sidebar.categories")}
         </p>
         <ul className="space-y-0.5">
-          {CATEGORIES.map(({ key, label, icon: Icon }) => {
+          {CATEGORIES.map(({ key, labelKey, icon: Icon }) => {
             const active = type === key && !tag;
             const count = counts[key] ?? 0;
             return (
@@ -117,7 +119,7 @@ export function SidebarNav({
                         : "text-paper-muted dark:text-vault-muted",
                     )}
                   />
-                  <span className="flex-1 truncate">{label}</span>
+                  <span className="flex-1 truncate">{t(labelKey)}</span>
                   <span className="mono-tabular text-[11px] text-paper-muted dark:text-vault-muted">
                     {count}
                   </span>
@@ -131,7 +133,7 @@ export function SidebarNav({
       {tags.length > 0 ? (
         <div>
           <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-vault-muted">
-            Tag
+            {t("sidebar.tags")}
           </p>
           <div className="flex flex-wrap gap-1.5 px-1">
             {tags.map((value) => {
@@ -163,7 +165,7 @@ export function SidebarNav({
       <div className="mt-auto space-y-3 border-t border-paper-border pt-3 dark:border-vault-border">
         <label className="flex items-center gap-2 px-1 text-[11px] text-paper-muted dark:text-vault-muted">
           <Clock className="size-3.5" />
-          Auto-lock
+          {t("sidebar.autoLock")}
           <input
             type="number"
             min={MIN_AUTO_LOCK_MINUTES}
@@ -172,7 +174,7 @@ export function SidebarNav({
             onChange={(event) => setAutoLockMinutes(Number(event.target.value))}
             className="mono-tabular ml-auto w-14 rounded-lg border border-paper-border bg-paper-card px-2 py-1 text-center text-xs focus:border-brand-700 focus:outline-none dark:border-vault-border dark:bg-vault-bg"
           />
-          <span>mnt</span>
+          <span>{t("sidebar.minutesShort")}</span>
         </label>
         <button
           type="button"
@@ -180,7 +182,7 @@ export function SidebarNav({
           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-paper-muted transition-colors hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
         >
           <LockKeyhole className="size-3.5" />
-          Quick Unlock PIN
+          {t("sidebar.quickUnlockPin")}
           <span
             className={cn(
               "ml-auto rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
@@ -189,7 +191,7 @@ export function SidebarNav({
                 : "bg-paper-rail text-paper-muted dark:bg-vault-rail dark:text-vault-muted",
             )}
           >
-            {quickUnlockActive ? "Aktif" : "Nonaktif"}
+            {quickUnlockActive ? t("sidebar.active") : t("sidebar.inactive")}
           </span>
         </button>
         <button
@@ -198,7 +200,7 @@ export function SidebarNav({
           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-paper-muted transition-colors hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
         >
           <ArrowLeftRight className="size-3.5" />
-          Import / Export
+          {t("sidebar.importExport")}
         </button>
         <button
           type="button"
@@ -211,7 +213,7 @@ export function SidebarNav({
           ) : (
             <Download className="size-3.5" />
           )}
-          Unduh salinan .vault
+          {t("sidebar.downloadCopy")}
         </button>
       </div>
 

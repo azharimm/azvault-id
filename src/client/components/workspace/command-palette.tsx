@@ -2,13 +2,9 @@ import { CornerDownLeft, FileText, KeyRound, Search, Server } from "lucide-react
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { VaultItem } from "@/lib/crypto/types";
+import { useI18n } from "@/lib/i18n";
 import { useClipboard } from "@/lib/vault/clipboard";
-import {
-  ITEM_TYPE_LABEL,
-  filterItems,
-  itemSubtitle,
-  primarySecret,
-} from "@/lib/vault/items";
+import { filterItems, primarySecret } from "@/lib/vault/items";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICON = {
@@ -28,6 +24,7 @@ export function CommandPalette({
   items: VaultItem[];
   onSelect: (item: VaultItem) => void;
 }) {
+  const { t } = useI18n();
   const { copy } = useClipboard();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -59,8 +56,37 @@ export function CommandPalette({
 
   const quickCopy = (item: VaultItem) => {
     const secret = primarySecret(item);
-    if (secret) void copy(secret.label, secret.value);
+    if (secret) {
+      const label =
+        secret.label === "Catatan"
+          ? t("itemDetail.noteLabel")
+          : secret.label === "Value"
+            ? t("itemDetail.valueFallback")
+            : secret.label;
+      void copy(label, secret.value);
+    }
     onClose();
+  };
+
+  const itemTypeLabel = (type: VaultItem["type"]) =>
+    type === "login"
+      ? t("itemType.login")
+      : type === "api_secret"
+        ? t("itemType.api_secret")
+        : t("itemType.secure_note");
+
+  const subtitleFor = (item: VaultItem) => {
+    if (item.type === "login") {
+      return item.username || item.url || t("itemType.login");
+    }
+    if (item.type === "api_secret") {
+      const count = item.pairs.filter((pair) => pair.key).length;
+      return [item.service, t("itemList.keyCount", { count })]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    const firstLine = item.content.split("\n", 1)[0] ?? "";
+    return firstLine || t("itemList.fallbackNote");
   };
 
   return (
@@ -73,7 +99,7 @@ export function CommandPalette({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label={t("commandPalette.ariaLabel")}
         className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-2xl dark:border-vault-border dark:bg-vault-card"
       >
         <div className="flex items-center gap-2 border-b border-paper-border px-3.5 py-3 dark:border-vault-border">
@@ -107,7 +133,7 @@ export function CommandPalette({
                 else choose(active);
               }
             }}
-            placeholder="Cari judul, username, URL, service, tag…"
+            placeholder={t("commandPalette.placeholder")}
             className="flex-1 bg-transparent text-sm outline-none placeholder:text-paper-muted dark:placeholder:text-vault-muted"
           />
           <kbd className="mono-tabular rounded border border-paper-border px-1.5 py-0.5 text-[10px] text-paper-muted dark:border-vault-border dark:text-vault-muted">
@@ -150,12 +176,12 @@ export function CommandPalette({
                           {item.title}
                         </span>
                         <span className="block truncate text-[11px] text-paper-muted dark:text-vault-muted">
-                          {ITEM_TYPE_LABEL[item.type]} · {itemSubtitle(item)}
+                          {itemTypeLabel(item.type)} · {subtitleFor(item)}
                         </span>
                       </span>
                       {secret ? (
                         <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-paper-muted dark:text-vault-muted">
-                          {active ? "⌘⏎ salin" : ""}
+                          {active ? t("commandPalette.quickCopyHint") : ""}
                         </span>
                       ) : null}
                       {active ? (
@@ -168,9 +194,11 @@ export function CommandPalette({
             </ul>
           ) : (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm font-medium">Tidak ada hasil</p>
+              <p className="text-sm font-medium">
+                {t("commandPalette.noResults")}
+              </p>
               <p className="mt-1 text-xs text-paper-muted dark:text-vault-muted">
-                Coba kata kunci lain.
+                {t("commandPalette.tryAnotherKeyword")}
               </p>
             </div>
           )}
@@ -185,22 +213,24 @@ export function CommandPalette({
               <kbd className="mono-tabular rounded border border-paper-border px-1 dark:border-vault-border">
                 ↓
               </kbd>
-              navigasi
+              {t("commandPalette.navHint")}
             </span>
             <span className="flex items-center gap-1">
               <kbd className="mono-tabular rounded border border-paper-border px-1 dark:border-vault-border">
                 ⏎
               </kbd>
-              buka
+              {t("commandPalette.openHint")}
             </span>
             <span className="hidden items-center gap-1 sm:flex">
               <kbd className="mono-tabular rounded border border-paper-border px-1 dark:border-vault-border">
                 ⌘⏎
               </kbd>
-              salin
+              {t("commandPalette.copyHint")}
             </span>
           </span>
-          <span>{results.length} hasil</span>
+          <span>
+            {t("commandPalette.resultsCount", { count: results.length })}
+          </span>
         </div>
       </div>
     </div>

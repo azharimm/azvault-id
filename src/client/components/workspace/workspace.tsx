@@ -17,6 +17,7 @@ import { WritePermissionBanner } from "@/components/workspace/write-permission-b
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { ItemType, VaultItem } from "@/lib/crypto/types";
+import { useI18n } from "@/lib/i18n";
 import { collectTags, filterItems } from "@/lib/vault/items";
 import { useVault } from "@/lib/vault/provider";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ type FormState =
   | { mode: "edit"; item: VaultItem };
 
 export function Workspace() {
+  const { t } = useI18n();
   const { payload, addItem, updateItem, deleteItem, toggleFavorite, dirty, lockVault } =
     useVault();
 
@@ -204,18 +206,18 @@ export function Workspace() {
                 <FileLock2 className="size-7" />
               </span>
               <p className="mt-4 text-sm font-semibold">
-                Pilih item untuk melihat detail
+                {t("workspace.emptyTitle")}
               </p>
               <p className="mt-1 max-w-xs text-xs text-paper-muted dark:text-vault-muted">
-                Atau tekan{" "}
+                {t("workspace.emptySubtitleBefore")}
                 <kbd className="mono-tabular rounded border border-paper-border px-1 dark:border-vault-border">
                   ⌘K
-                </kbd>{" "}
-                untuk mencari dan menyalin dengan cepat.
+                </kbd>
+                {t("workspace.emptySubtitleAfter")}
               </p>
               <Button size="sm" className="mt-4" onClick={() => openCreate()}>
                 <Plus />
-                Item Baru
+                {t("workspace.newItemBtn")}
               </Button>
             </div>
           )}
@@ -230,7 +232,7 @@ export function Workspace() {
           className="flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
         >
           <SlidersHorizontal className="size-4" />
-          Filter
+          {t("workspace.mobileFilter")}
         </button>
         <button
           type="button"
@@ -238,7 +240,7 @@ export function Workspace() {
           className="flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
         >
           <Search className="size-4" />
-          Cari
+          {t("workspace.mobileSearch")}
         </button>
         <button
           type="button"
@@ -246,7 +248,7 @@ export function Workspace() {
           className="flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-semibold text-brand-700 dark:text-brand-500"
         >
           <Plus className="size-4" />
-          Baru
+          {t("workspace.mobileNew")}
         </button>
       </div>
 
@@ -300,10 +302,10 @@ export function Workspace() {
 
       <ConfirmDialog
         open={lockConfirmOpen}
-        title="Kunci vault?"
-        description="Perubahan belum disimpan. Kunci vault dan buang perubahan?"
-        confirmLabel="Kunci Vault"
-        cancelLabel="Batal"
+        title={t("workspace.lockConfirmTitle")}
+        description={t("workspace.lockConfirmDesc")}
+        confirmLabel={t("workspace.lockConfirmBtn")}
+        cancelLabel={t("common.cancel")}
         destructive
         onConfirm={() => {
           setLockConfirmOpen(false);

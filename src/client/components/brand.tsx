@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /**
@@ -6,13 +7,14 @@ import { cn } from "@/lib/utils";
  * Source: /data/shared_openbot_data/azvault_new_logo/icon.svg
  */
 export function Logo({ className }: { className?: string }) {
+  const { t } = useI18n();
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 64 64"
       fill="none"
       role="img"
-      aria-label="Logo AzVault"
+      aria-label={t("brand.logoAlt")}
       className={cn("size-9", className)}
     >
       <rect width="64" height="64" rx="14.08" fill="#0F766E" />
