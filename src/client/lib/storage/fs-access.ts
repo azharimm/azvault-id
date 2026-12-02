@@ -107,6 +107,22 @@ export async function ensureHandlePermission(
   return true;
 }
 
+/**
+ * Query-only check used right before writing: it never itself triggers a
+ * permission prompt, so a save stays silent once write access was granted at
+ * unlock. Callers that need to (re)prompt should use `ensureHandlePermission`
+ * from a user gesture instead.
+ */
+export async function hasWriteAccess(handle: FsHandle): Promise<boolean> {
+  if (!handle.queryPermission) return true;
+  try {
+    return (await handle.queryPermission({ mode: "readwrite" })) === "granted";
+  } catch {
+    // Fall back to letting createWritable() decide.
+    return true;
+  }
+}
+
 export type ReadVaultFile = {
   bytes: Uint8Array;
   name: string;

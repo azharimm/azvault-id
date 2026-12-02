@@ -29,7 +29,11 @@ import {
   plaintextExportJson,
   type PlaintextFormat,
 } from "@/lib/import-export/exporters";
-import type { FsHandle } from "@/lib/storage/fs-access";
+import {
+  ensureHandlePermission,
+  hasWriteAccess,
+  type FsHandle,
+} from "@/lib/storage/fs-access";
 import {
   conflictCopyName,
   createDiskSnapshot,
@@ -61,6 +65,7 @@ const PIN_PBKDF2_ITERATIONS = 100_000;
 
 export type VaultStatus = "locked" | "unlocked";
 export type StorageMode = "fs" | "fallback";
+export type WritePermission = "granted" | "denied" | null;
 
 type CreateVaultInput = {
   fileName: string;
@@ -88,6 +93,13 @@ type VaultContextValue = {
   unlockVault: (input: UnlockVaultInput) => Promise<void>;
   lockVault: () => void;
   saveVault: () => Promise<void>;
+  /**
+   * Write permission for the currently open file handle: `null` when there is
+   * no handle (upload/download mode) or nothing is open yet.
+   */
+  writePermission: WritePermission;
+  /** Re-asks for file write access; call from a user gesture. */
+  requestWriteAccess: () => Promise<boolean>;
   downloadCurrentVault: () => Promise<void>;
   addItem: (item: VaultItem) => void;
   updateItem: (item: VaultItem) => void;
@@ -179,6 +191,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const [quickUnlockActive, setQuickUnlockActive] = useState(false);
   const [pinLocked, setPinLocked] = useState(false);
   const [diskSnapshot, setDiskSnapshot] = useState<DiskSnapshot | null>(null);
+  const [writePermission, setWritePermission] = useState<WritePermission>(null);
   const [syncConflict, setSyncConflict] = useState<SyncConflict | null>(null);
   const [syncConflictError, setSyncConflictError] = useState<string | null>(
     null,
@@ -288,6 +301,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     setSnapshot(null);
     clearConflict();
     persistedRef.current = false;
+    setWritePermission(null);
   }, [clearQuickUnlock, setSnapshot, clearConflict]);
 
   /** Auto-lock: keep the session key in memory but gate it behind the PIN. */
@@ -384,6 +398,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
         setFileName(input.target.name);
         setStorageMode(input.target.kind);
+        setWritePermission(input.target.kind === "fs" ? "granted" : null);
         setKdf(file.kdf);
         setPayload(newPayload);
         setDirty(false);
@@ -404,6 +419,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const unlockVault = useCallback(async (input: UnlockVaultInput) => {
     setBusy(true);
     try {
+      // Ask for write permission here, while the "Buka Vault" click still
+      // counts as a user gesture, so later saves write silently instead of
+      // triggering the browser's write prompt at save time. Declining still
+      // opens the vault read-only; the UI then offers retry / download.
+      const handle = input.source.handle ?? null;
+      if (handle && input.source.mode === "fs") {
+        const granted = await ensureHandlePermission(handle, "readwrite");
+        setWritePermission(granted ? "granted" : "denied");
+      } else {
+        setWritePermission(null);
+      }
+
       const { payload: unlocked, file, key } = await openVault(
         input.source.bytes,
         input.masterPassword,
@@ -476,6 +503,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       encryptPayload(currentPayload, key, currentKdf),
     );
     if (handleRef.current) {
+      // Query only: the write grant is requested once at unlock, so this stays
+      // silent. If it is still missing we stop with an actionable message and
+      // let the UI offer "ask again" / download instead of losing the edits.
+      const granted = await hasWriteAccess(handleRef.current);
+      setWritePermission(granted ? "granted" : "denied");
+      if (!granted) {
+        throw new Error("Izin tulis file ditolak.");
+      }
       await persistVault(targetFromHandle(handleRef.current), bytes);
     } else {
       await persistVault({ kind: "fallback", name }, bytes);
@@ -496,6 +531,17 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     clearConflict();
     setDirty(false);
   }, [readCurrentDisk, setSnapshot, clearConflict]);
+
+  const requestWriteAccess = useCallback(async () => {
+    const handle = handleRef.current;
+    if (!handle) {
+      setWritePermission(null);
+      return true;
+    }
+    const granted = await ensureHandlePermission(handle, "readwrite");
+    setWritePermission(granted ? "granted" : "denied");
+    return granted;
+  }, []);
 
   const commitItems = useCallback((items: VaultItem[]) => {
     const current = payloadRef.current;
@@ -795,6 +841,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       unlockVault,
       lockVault,
       saveVault,
+      writePermission,
+      requestWriteAccess,
       downloadCurrentVault,
       addItem,
       updateItem,
@@ -829,6 +877,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       unlockVault,
       lockVault,
       saveVault,
+      writePermission,
+      requestWriteAccess,
       downloadCurrentVault,
       addItem,
       updateItem,

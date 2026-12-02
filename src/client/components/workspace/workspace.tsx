@@ -13,6 +13,7 @@ import {
 } from "@/components/workspace/sidebar-nav";
 import { SyncConflictModal } from "@/components/workspace/sync-conflict-modal";
 import { TopBar } from "@/components/workspace/top-bar";
+import { WritePermissionBanner } from "@/components/workspace/write-permission-banner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { ItemType, VaultItem } from "@/lib/crypto/types";
@@ -144,6 +145,8 @@ export function Workspace() {
         onLock={requestLock}
         onOpenGenerator={() => setGenOpen(true)}
       />
+
+      <WritePermissionBanner />
 
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-60 shrink-0 border-r border-paper-border bg-paper-rail/40 lg:block dark:border-vault-border dark:bg-vault-rail/40">
