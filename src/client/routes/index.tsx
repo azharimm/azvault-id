@@ -74,8 +74,8 @@ function LandingPage() {
   return (
     <div className="min-h-screen bg-paper-bg text-paper-ink dark:bg-vault-bg dark:text-vault-ink">
       <header className="sticky top-0 z-40 border-b border-paper-border/80 bg-paper-bg/80 backdrop-blur dark:border-vault-border/80 dark:bg-vault-bg/80">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-6">
-          <Link to="/" aria-label={t("brand.homeAria")}>
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+          <Link to="/" aria-label={t("brand.homeAria")} className="shrink-0">
             <BrandWordmark />
           </Link>
           <nav className="hidden items-center gap-6 text-sm font-medium text-paper-muted md:flex dark:text-vault-muted">
@@ -100,13 +100,13 @@ function LandingPage() {
               GitHub
             </a>
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <LanguageToggle />
             <ThemeToggle />
-            <Button asChild>
+            <Button asChild size="sm" className="px-2.5 sm:h-9 sm:px-4">
               <Link to="/vault">
-                {t("landing.openVault")}
-                <ArrowRight />
+                <span>{t("landing.openVault")}</span>
+                <ArrowRight className="hidden sm:inline-block" />
               </Link>
             </Button>
           </div>
@@ -120,7 +120,7 @@ function LandingPage() {
             aria-hidden
             className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(15,118,110,0.16),transparent_70%)]"
           />
-          <div className="mx-auto flex max-w-4xl flex-col items-center px-6 pt-20 pb-24 text-center">
+          <div className="mx-auto flex max-w-4xl flex-col items-center px-4 pt-16 pb-20 text-center sm:px-6 sm:pt-20 sm:pb-24">
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-700/20 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:border-brand-500/25 dark:bg-brand-900/30 dark:text-brand-500">
               <Sparkles className="size-3.5" />
               {t("landing.heroBadge")}
@@ -154,7 +154,7 @@ function LandingPage() {
         </section>
 
         {/* Features */}
-        <section id="fitur" className="mx-auto max-w-6xl px-6 pb-24">
+        <section id="fitur" className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
           <div className="max-w-2xl">
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
               {t("landing.featuresTitle")}
@@ -188,8 +188,8 @@ function LandingPage() {
           id="keamanan"
           className="border-y border-paper-border bg-paper-rail/60 dark:border-vault-border dark:bg-vault-rail/60"
         >
-          <div className="mx-auto grid max-w-6xl gap-10 px-6 py-20 md:grid-cols-2 md:items-center">
-            <div>
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-20 md:grid-cols-2 md:items-center">
+            <div className="min-w-0">
               <span className="inline-flex items-center gap-2 text-sm font-semibold text-brass-700 dark:text-brass-400">
                 <Fingerprint className="size-4" />
                 {t("landing.securityBadge")}
@@ -206,15 +206,15 @@ function LandingPage() {
                 {SECURITY_POINT_KEYS.map((pointKey) => (
                   <li key={pointKey} className="flex items-start gap-2.5 text-sm">
                     <Check className="mt-0.5 size-4 shrink-0 text-brand-700 dark:text-brand-500" />
-                    <span className="mono-tabular text-[13px]">
+                    <span className="mono-tabular min-w-0 break-words text-[13px]">
                       {t(pointKey)}
                     </span>
                   </li>
                 ))}
               </ul>
             </div>
-            <div className="rounded-2xl border border-paper-border bg-paper-card p-6 shadow-sm dark:border-vault-border dark:bg-vault-card">
-              <pre className="mono-tabular overflow-x-auto text-[12.5px] leading-relaxed text-paper-muted dark:text-vault-muted">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-paper-border bg-paper-card p-4 shadow-sm sm:p-6 dark:border-vault-border dark:bg-vault-card">
+              <pre className="mono-tabular overflow-x-auto text-[11px] leading-relaxed text-paper-muted sm:text-[12.5px] dark:text-vault-muted">
 {`{
   "magic": "AZVAULT1",
   "kdf": { "alg": "argon2id", "memoryKiB": 65536 },
@@ -228,7 +228,7 @@ function LandingPage() {
         </section>
 
         {/* CTA */}
-        <section className="mx-auto max-w-4xl px-6 py-24 text-center">
+        <section className="mx-auto max-w-4xl px-4 py-20 text-center sm:px-6 sm:py-24">
           <Logo className="mx-auto size-12 rounded-2xl shadow-sm" />
           <h2 className="mt-6 text-3xl font-bold tracking-tight text-balance">
             {t("landing.ctaTitle")}
