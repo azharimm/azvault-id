@@ -5,7 +5,7 @@ berjalan 100% di browser. Data terenkripsi disimpan dalam satu file `.vault`
 milik kamu sendiri — tanpa akun, tanpa database server, tanpa langganan.
 
 - **Status:** **v1.0.0 — Rilis Produksi**
-- **Live preview (`workers.dev`):** <https://azvault-id.azharimm.workers.dev> *(custom domain `azvault.id` siap ditautkan setelah zona DNS ditambahkan ke Cloudflare)*
+- **Live preview (`workers.dev`):** <https://azvault-id.azhari-marzan.workers.dev> *(custom domain `azvault.id` siap ditautkan setelah zona DNS ditambahkan ke Cloudflare)*
 - **Lisensi:** MIT
 
 ---
