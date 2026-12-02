@@ -5,45 +5,45 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design tokens — AzVault "Precision Brass & Slate Ledger"
- * Source: /data/OpenBot/Shared/azvault-mockup/AZVAULT_UI_SPEC.md
+ * Design tokens — AzVault "Ink Blue & Copper Ledger" (Opsi 1)
  */
 @theme {
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* Light canvas */
-  --color-paper-bg: #f8f7f4;
-  --color-paper-rail: #f1efea;
+  --color-paper-bg: #f7f8fa;
+  --color-paper-rail: #eef1f6;
   --color-paper-card: #ffffff;
-  --color-paper-border: #e2dfd7;
-  --color-paper-ink: #141619;
-  --color-paper-muted: #5c626e;
+  --color-paper-border: #dde2ec;
+  --color-paper-ink: #0f172a;
+  --color-paper-muted: #556070;
 
   /* Dark canvas */
-  --color-vault-bg: #0d0f12;
-  --color-vault-rail: #12151a;
-  --color-vault-card: #171b22;
-  --color-vault-border: #252b36;
-  --color-vault-ink: #f3f4f6;
+  --color-vault-bg: #0b1220;
+  --color-vault-rail: #10192b;
+  --color-vault-card: #141f33;
+  --color-vault-border: #23314d;
+  --color-vault-ink: #f1f5f9;
   --color-vault-muted: #94a3b8;
 
-  /* Vault Emerald / Teal (primary) */
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-500: #14b8a6;
-  --color-brand-600: #0d9488;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
-  --color-brand-900: #134e4a;
+  /* Ink Blue (primary) */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-400: #93c5fd;
+  --color-brand-500: #60a5fa;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+  --color-brand-800: #1e40af;
+  --color-brand-900: #1e3a8a;
 
-  /* Warm Brass / Amber (signature hardware accent) */
-  --color-brass-50: #fffbeb;
-  --color-brass-100: #fef3c7;
-  --color-brass-400: #fbbf24;
-  --color-brass-500: #f59e0b;
-  --color-brass-600: #d97706;
-  --color-brass-700: #b45309;
+  /* Copper (signature hardware accent) */
+  --color-brass-50: #fdf4ef;
+  --color-brass-100: #fae6da;
+  --color-brass-400: #e09168;
+  --color-brass-500: #c2693a;
+  --color-brass-600: #a8542a;
+  --color-brass-700: #8f4420;
 }
 
 /* shadcn/ui semantic tokens resolved from the palette above. */
@@ -79,7 +79,7 @@
   --popover: var(--color-vault-card);
   --popover-foreground: var(--color-vault-ink);
   --primary: var(--color-brand-500);
-  --primary-foreground: #062d2a;
+  --primary-foreground: #0b1220;
   --secondary: var(--color-vault-rail);
   --secondary-foreground: var(--color-vault-ink);
   --muted: var(--color-vault-rail);

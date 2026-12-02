@@ -10,8 +10,8 @@
   "orientation": "any",
   "lang": "id",
   "dir": "ltr",
-  "background_color": "#F8F7F4",
-  "theme_color": "#0F766E",
+  "background_color": "#F7F8FA",
+  "theme_color": "#1D4ED8",
   "categories": ["productivity", "security", "utilities"],
   "icons": [
     {
