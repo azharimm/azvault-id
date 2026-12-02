@@ -23,8 +23,11 @@ createRoot(container).render(
 // PWA: register the offline service worker (best-effort).
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* offline support is optional; ignore registration failures */
-    });
+    navigator.serviceWorker
+      .register("/sw.js", { updateViaCache: "none" })
+      .then((registration) => registration.update().catch(() => undefined))
+      .catch(() => {
+        /* offline support is optional; ignore registration failures */
+      });
   });
 }

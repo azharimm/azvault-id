@@ -10,7 +10,7 @@
  * - The fetch handler must always resolve to a real Response (never undefined),
  *   otherwise `event.respondWith` fails the whole request.
  */
-const CACHE = "azvault-shell-v2";
+const CACHE = "azvault-shell-v3";
 const APP_SHELL = [
   "/",
   "/vault",

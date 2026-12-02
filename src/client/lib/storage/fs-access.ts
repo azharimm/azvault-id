@@ -50,7 +50,25 @@ function isAbort(error: unknown): boolean {
   );
 }
 
+function isMobileEnvironment(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & {
+    userAgentData?: { mobile?: boolean };
+  };
+  if (nav.userAgentData?.mobile) return true;
+  const ua = navigator.userAgent ?? "";
+  return /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile/i.test(ua);
+}
+
 export function supportsFileSystemAccess(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.isSecureContext === false) return false;
+  try {
+    if (window.self !== window.top) return false;
+  } catch {
+    return false;
+  }
+  if (isMobileEnvironment()) return false;
   const w = pickerWindow();
   return (
     typeof w.showOpenFilePicker === "function" &&
@@ -71,20 +89,45 @@ export async function pickSaveHandle(
   }
 }
 
-export async function pickOpenHandle(): Promise<FsHandle | null> {
+export type OpenHandleResult =
+  | { status: "picked"; handle: FsHandle }
+  | { status: "cancelled" }
+  | { status: "failed"; error: unknown };
+
+export async function tryPickOpenHandle(): Promise<OpenHandleResult> {
   const w = pickerWindow();
-  if (!w.showOpenFilePicker) return null;
+  if (typeof w.showOpenFilePicker !== "function") {
+    return { status: "failed", error: new Error("File System Access API tidak tersedia.") };
+  }
   try {
     const handles = await w.showOpenFilePicker({
       multiple: false,
-      excludeAcceptAllOption: true,
+      excludeAcceptAllOption: false,
       types: VAULT_TYPES,
     });
-    return handles[0] ?? null;
+    const handle = Array.isArray(handles) ? handles[0] : null;
+    if (!handle) {
+      return { status: "failed", error: new Error("Pemilih file tidak mengembalikan handle.") };
+    }
+    return { status: "picked", handle };
   } catch (error) {
-    if (isAbort(error)) return null;
-    throw error;
+    if (isAbort(error)) return { status: "cancelled" };
+    return { status: "failed", error };
   }
+}
+
+export async function pickOpenHandle(): Promise<FsHandle | null> {
+  const result = await tryPickOpenHandle();
+  if (result.status === "picked") return result.handle;
+  if (result.status === "cancelled") return null;
+  if (
+    typeof result.error === "object" &&
+    result.error !== null &&
+    (result.error as Error).message === "File System Access API tidak tersedia."
+  ) {
+    return null;
+  }
+  throw result.error;
 }
 
 export async function ensureHandlePermission(

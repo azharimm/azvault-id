@@ -15,10 +15,12 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 
@@ -38,10 +40,10 @@ import {
   validateMasterPassword,
 } from "@/lib/security/strength";
 import {
-  chooseExistingVault,
   chooseSaveTarget,
   readUploadedFile,
   supportsFileSystemAccess,
+  tryChooseExistingVault,
   type SelectedVault,
 } from "@/lib/storage/vault-storage";
 import {
@@ -514,7 +516,11 @@ function UnlockForm() {
   const [opening, setOpening] = useState(false);
   const cooldownRef = useRef(new AttemptCooldown());
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [fsSupported] = useState(() => supportsFileSystemAccess());
+  const fileInputId = useId();
+  const [fsSupported, setFsSupported] = useState(() =>
+    supportsFileSystemAccess(),
+  );
+  const [fsFallbackNote, setFsFallbackNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (cooldownUntil <= 0) {
@@ -535,25 +541,46 @@ function UnlockForm() {
     return () => window.clearInterval(interval);
   }, [cooldownUntil]);
 
+  const switchToFallbackPicker = (note: string) => {
+    setFsSupported(false);
+    setFsFallbackNote(note);
+    fileInputRef.current?.click();
+  };
+
   const pickFile = async () => {
     setError(null);
+    setFsFallbackNote(null);
     if (!fsSupported) {
+      // Synchronous click inside user gesture for browsers without FS Access.
       fileInputRef.current?.click();
       return;
     }
     setOpening(true);
     try {
-      const picked = await chooseExistingVault();
-      if (picked) {
-        setSource(picked);
+      const result = await tryChooseExistingVault();
+      if (result.status === "picked") {
+        setSource(result.vault);
         setPassword("");
+      } else if (result.status === "fallback") {
+        switchToFallbackPicker(
+          "Pemilih file sistem tidak didukung di browser ini; dialihkan ke pemilih file standar.",
+        );
       }
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Gagal membuka file.",
+    } catch {
+      switchToFallbackPicker(
+        "Pemilih file sistem gagal dibuka; dialihkan ke pemilih file standar.",
       );
     } finally {
       setOpening(false);
+    }
+  };
+
+  const handleFallbackLabelKey = (event: KeyboardEvent<HTMLLabelElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setError(null);
+      setFsFallbackNote(null);
+      fileInputRef.current?.click();
     }
   };
 
@@ -568,6 +595,7 @@ function UnlockForm() {
       setSource(picked);
       setPassword("");
       setError(null);
+      setFsFallbackNote(null);
     } catch (caught) {
       setSource(null);
       setPassword("");
@@ -608,12 +636,14 @@ function UnlockForm() {
   const locked = cooldownSeconds > 0;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="relative space-y-4">
       <input
         ref={fileInputRef}
+        id={fileInputId}
         type="file"
         onChange={handleUpload}
-        className="hidden"
+        tabIndex={-1}
+        className="pointer-events-none absolute -z-10 size-px overflow-hidden opacity-0"
       />
 
       {source ? (
@@ -631,16 +661,32 @@ function UnlockForm() {
                 {source.mode === "fs" ? "File System Access" : "Unggahan"}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={pickFile}
-              className="shrink-0 py-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-500"
-            >
-              Ganti
-            </button>
+            {fsSupported ? (
+              <button
+                type="button"
+                onClick={pickFile}
+                className="shrink-0 py-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-500"
+              >
+                Ganti
+              </button>
+            ) : (
+              <label
+                htmlFor={fileInputId}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setError(null);
+                  setFsFallbackNote(null);
+                }}
+                onKeyDown={handleFallbackLabelKey}
+                className="shrink-0 cursor-pointer py-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-500"
+              >
+                Ganti
+              </label>
+            )}
           </div>
         </div>
-      ) : (
+      ) : fsSupported ? (
         <button
           type="button"
           onClick={pickFile}
@@ -654,7 +700,44 @@ function UnlockForm() {
           )}
           {opening ? "Menunggu file…" : "Pilih file .vault"}
         </button>
+      ) : (
+        <label
+          htmlFor={fileInputId}
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            setError(null);
+            setFsFallbackNote(null);
+          }}
+          onKeyDown={handleFallbackLabelKey}
+          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-paper-border bg-paper-bg/50 px-4 py-6 text-sm font-medium text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:bg-vault-bg/40 dark:text-vault-muted dark:hover:text-vault-ink"
+        >
+          <FolderOpen className="size-4" />
+          Pilih file .vault
+        </label>
       )}
+
+      {fsFallbackNote ? (
+        <p className="rounded-xl border border-brass-500/30 bg-brass-50 px-3 py-2 text-[11px] leading-relaxed text-brass-700 dark:bg-brass-700/15 dark:text-brass-400">
+          {fsFallbackNote}
+        </p>
+      ) : null}
+
+      {!fsSupported && !source ? (
+        <div className="rounded-xl border border-paper-border bg-paper-bg/60 px-3 py-2.5 text-[11px] leading-relaxed text-paper-muted dark:border-vault-border dark:bg-vault-bg/50 dark:text-vault-muted">
+          <p className="font-semibold text-paper-ink dark:text-vault-ink">
+            Pakai Google Drive di Android?
+          </p>
+          <p className="mt-0.5">
+            Jika file <span className="mono-tabular">.vault</span> tampil abu-abu
+            atau masih online-only, buka aplikasi{" "}
+            <strong>Google Drive</strong> &rarr; ketuk <strong>⋮</strong> pada
+            file &rarr; <strong>Download</strong>, lalu pilih dari folder{" "}
+            <strong>Downloads</strong> di perangkat. Gunakan browser seperti
+            Chrome (bukan browser dalam aplikasi).
+          </p>
+        </div>
+      ) : null}
 
       <div>
         <label htmlFor="unlock-password" className="mb-1.5 block text-xs font-semibold">

@@ -6,6 +6,7 @@ import {
   recallHandle,
   rememberHandle,
   supportsFileSystemAccess,
+  tryPickOpenHandle,
   writeHandleFile,
   type FsHandle,
 } from "./fs-access";
@@ -43,6 +44,57 @@ export async function chooseSaveTarget(
     return { kind: "fs", name: handle.name, handle };
   }
   return { kind: "fallback", name: suggestedName };
+}
+
+export type OpenVaultPickResult =
+  | { status: "picked"; vault: SelectedVault }
+  | { status: "cancelled" }
+  | { status: "fallback"; reason?: string };
+
+/**
+ * Attempts to open an existing `.vault` via the File System Access API.
+ * Distinguishes user cancellation from unsupported/broken pickers so callers
+ * can fall back to the standard `<input type="file">` picker automatically.
+ */
+export async function tryChooseExistingVault(): Promise<OpenVaultPickResult> {
+  if (!supportsFileSystemAccess()) {
+    return { status: "fallback" };
+  }
+
+  const pick = await tryPickOpenHandle();
+  if (pick.status === "cancelled") {
+    return { status: "cancelled" };
+  }
+  if (pick.status === "failed") {
+    return {
+      status: "fallback",
+      reason:
+        pick.error instanceof Error ? pick.error.message : "Pemilih file sistem gagal.",
+    };
+  }
+
+  try {
+    if (!(await ensureHandlePermission(pick.handle, "read"))) {
+      return { status: "fallback", reason: "Izin baca file ditolak." };
+    }
+    const { bytes, name, lastModified } = await readHandleFile(pick.handle);
+    return {
+      status: "picked",
+      vault: {
+        mode: "fs",
+        name,
+        bytes,
+        handle: pick.handle,
+        lastModified,
+        persisted: true,
+      },
+    };
+  } catch (error) {
+    return {
+      status: "fallback",
+      reason: error instanceof Error ? error.message : "Gagal membaca handle file.",
+    };
+  }
 }
 
 /** Opens an existing `.vault` via the File System Access API, if available. */
