@@ -629,7 +629,7 @@ function UnlockForm() {
     if (!file) return;
     try {
       const picked = await readUploadedFile(file);
-      // Validate format upfront because the picker omits `accept` for Android/Drive compatibility.
+      // Validate format upfront because the picker accepts generic binary/JSON types for Android/Drive compatibility.
       parseVault(picked.bytes);
       setSource(picked);
       setPassword("");
@@ -686,6 +686,7 @@ function UnlockForm() {
         ref={fileInputRef}
         id={fileInputId}
         type="file"
+        accept=".vault,application/octet-stream,application/json,text/plain"
         onChange={handleUpload}
         tabIndex={-1}
         className="pointer-events-none absolute -z-10 size-px overflow-hidden opacity-0"
