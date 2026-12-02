@@ -64,7 +64,7 @@ azvault-id/
 ├── public/
 │   ├── manifest.webmanifest   # PWA manifest (start_url: /vault)
 │   ├── sw.js                  # Offline app-shell service worker
-│   └── icons/                 # azvault-logo.svg + maskable icon
+│   └── icons/                 # azvault-logo.svg, maskable + PNG/ICO favicons
 ├── tests/smoke.test.ts
 ├── SECURITY.md
 └── LICENSE

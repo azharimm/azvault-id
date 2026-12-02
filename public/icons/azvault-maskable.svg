@@ -1,16 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ikon AzVault">
-  <defs>
-    <linearGradient id="azv-brass-m" x1="200" y1="176" x2="312" y2="352" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FBBF24"/>
-      <stop offset="100%" stop-color="#D97706"/>
-    </linearGradient>
-  </defs>
-  <!-- Full-bleed brand background for the maskable safe zone -->
+  <!-- Full-bleed brand background: no transparency at the edges, so any mask
+       (circle, squircle, rounded square) shows a clean #0F766E fill. -->
   <rect width="512" height="512" fill="#0F766E"/>
-  <!-- A/V vault monogram, centered and scaled to the maskable safe area -->
-  <g transform="translate(96 96) scale(5)">
-    <path d="M32 16L45.5 31.5L32 48L18.5 31.5L32 16ZM32 23.2L24.7 31.5L32 40.6L39.3 31.5L32 23.2Z" fill="#F8FAFC"/>
-    <rect x="23" y="30.2" width="18" height="3.2" rx="1.6" fill="#F8FAFC"/>
-    <circle cx="32" cy="31.8" r="3.4" fill="url(#azv-brass-m)" stroke="#064E3B" stroke-width="1.2"/>
+  <!-- Logo mark scaled into the middle ~80% safe zone (ring outer Ø ≈ 353px,
+       ~69% of the canvas) so nothing important is clipped by the mask. -->
+  <g transform="translate(256 256) scale(7.6) translate(-32 -32)">
+    <path fill="#F8F7F4" fill-rule="evenodd" d="M8.8 32A23.2 23.2 0 1 1 55.2 32A23.2 23.2 0 1 1 8.8 32ZM15.4 32A16.6 16.6 0 1 0 48.6 32A16.6 16.6 0 1 0 15.4 32Z"/>
+    <path fill="#FBBF24" d="M31.575 9.95H32.425A1.15 1.15 0 0 1 33.575 11.1V13.1A1.15 1.15 0 0 1 32.425 14.25H31.575A1.15 1.15 0 0 1 30.425 13.1V11.1A1.15 1.15 0 0 1 31.575 9.95Z"/>
+    <path fill="#F8F7F4" fill-rule="evenodd" d="M30.908 21.666A1.208 1.208 0 0 1 33.092 21.666L43.344 43.402A1.05 1.05 0 0 1 42.394 44.9L39.419 44.9A0.892 0.892 0 0 1 38.612 44.388L35.798 38.421A0.735 0.735 0 0 1 35.133 38L28.867 38A0.735 0.735 0 0 1 28.202 38.421L25.388 44.388A0.892 0.892 0 0 1 24.581 44.9L21.606 44.9A1.05 1.05 0 0 1 20.656 43.402ZM31.367 31.711A0.7 0.7 0 0 1 32.633 31.711L33.289 33.101A0.7 0.7 0 0 1 32.656 34.1L31.344 34.1A0.7 0.7 0 0 1 30.711 33.101Z"/>
   </g>
 </svg>

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { BrandWordmark } from "@/components/brand";
+import { BrandWordmark, Logo } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { useVault } from "@/lib/vault/provider";
@@ -78,9 +78,7 @@ export function TopBar({
 
         <Link to="/" aria-label="Beranda AzVault" className="shrink-0">
           <BrandWordmark className="hidden sm:inline-flex" />
-          <span className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-brand-50 sm:hidden">
-            <Lock className="size-4" />
-          </span>
+          <Logo className="size-8 rounded-lg sm:hidden" />
         </Link>
 
         <span className="mono-tabular ml-1 hidden max-w-[15rem] items-center gap-2 truncate rounded-full border border-paper-border bg-paper-card px-2.5 py-1 text-[11px] text-paper-muted md:inline-flex dark:border-vault-border dark:bg-vault-card dark:text-vault-muted">

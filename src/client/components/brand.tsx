@@ -1,8 +1,9 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Official AzVault logo (`.vault` monolith + A/V vault monogram + warm brass core pin).
- * Source: /data/OpenBot/Shared/azvault-mockup/azvault-logo.svg
+ * Official AzVault mark: rounded-square teal tile with a white vault ring, a
+ * white "A/V" monogram, and the warm brass core pin.
+ * Source: /data/shared_openbot_data/azvault_new_logo/icon.svg
  */
 export function Logo({ className }: { className?: string }) {
   return (
@@ -14,63 +15,20 @@ export function Logo({ className }: { className?: string }) {
       aria-label="Logo AzVault"
       className={cn("size-9", className)}
     >
-      <defs>
-        <linearGradient
-          id="azv-bg"
-          x1="8"
-          y1="6"
-          x2="56"
-          y2="58"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#0F766E" />
-          <stop offset="100%" stopColor="#064E3B" />
-        </linearGradient>
-        <linearGradient
-          id="azv-brass"
-          x1="25"
-          y1="22"
-          x2="39"
-          y2="44"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#FBBF24" />
-          <stop offset="100%" stopColor="#D97706" />
-        </linearGradient>
-      </defs>
+      <rect width="64" height="64" rx="14.08" fill="#0F766E" />
       <path
-        d="M14 8C10.6863 8 8 10.6863 8 14V50C8 53.3137 10.6863 56 14 56H50C53.3137 56 56 53.3137 56 50V22L42 8H14Z"
-        fill="url(#azv-bg)"
+        fill="#F8F7F4"
+        fillRule="evenodd"
+        d="M8.8 32A23.2 23.2 0 1 1 55.2 32A23.2 23.2 0 1 1 8.8 32ZM15.4 32A16.6 16.6 0 1 0 48.6 32A16.6 16.6 0 1 0 15.4 32Z"
       />
       <path
-        d="M14 9.5H41.3787L54.5 22.6213V50C54.5 52.4853 52.4853 54.5 50 54.5H14C11.5147 54.5 9.5 52.4853 9.5 50V14C9.5 11.5147 11.5147 9.5 14 9.5Z"
-        stroke="rgba(255,255,255,0.16)"
-        strokeWidth="1"
+        fill="#FBBF24"
+        d="M31.575 9.95H32.425A1.15 1.15 0 0 1 33.575 11.1V13.1A1.15 1.15 0 0 1 32.425 14.25H31.575A1.15 1.15 0 0 1 30.425 13.1V11.1A1.15 1.15 0 0 1 31.575 9.95Z"
       />
       <path
-        d="M42 8V18C42 20.2091 43.7909 22 46 22H56L42 8Z"
-        fill="#14B8A6"
-        fillOpacity="0.45"
-      />
-      <path
-        d="M32 16L45.5 31.5L32 48L18.5 31.5L32 16ZM32 23.2L24.7 31.5L32 40.6L39.3 31.5L32 23.2Z"
-        fill="#F8FAFC"
-      />
-      <rect
-        x="23"
-        y="30.2"
-        width="18"
-        height="3.2"
-        rx="1.6"
-        fill="#F8FAFC"
-      />
-      <circle
-        cx="32"
-        cy="31.8"
-        r="3.4"
-        fill="url(#azv-brass)"
-        stroke="#064E3B"
-        strokeWidth="1.2"
+        fill="#F8F7F4"
+        fillRule="evenodd"
+        d="M30.908 21.666A1.208 1.208 0 0 1 33.092 21.666L43.344 43.402A1.05 1.05 0 0 1 42.394 44.9L39.419 44.9A0.892 0.892 0 0 1 38.612 44.388L35.798 38.421A0.735 0.735 0 0 1 35.133 38L28.867 38A0.735 0.735 0 0 1 28.202 38.421L25.388 44.388A0.892 0.892 0 0 1 24.581 44.9L21.606 44.9A1.05 1.05 0 0 1 20.656 43.402ZM31.367 31.711A0.7 0.7 0 0 1 32.633 31.711L33.289 33.101A0.7 0.7 0 0 1 32.656 34.1L31.344 34.1A0.7 0.7 0 0 1 30.711 33.101Z"
       />
     </svg>
   );
