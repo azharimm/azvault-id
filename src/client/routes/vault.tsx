@@ -723,22 +723,6 @@ function UnlockForm() {
         </p>
       ) : null}
 
-      {!fsSupported && !source ? (
-        <div className="rounded-xl border border-paper-border bg-paper-bg/60 px-3 py-2.5 text-[11px] leading-relaxed text-paper-muted dark:border-vault-border dark:bg-vault-bg/50 dark:text-vault-muted">
-          <p className="font-semibold text-paper-ink dark:text-vault-ink">
-            Pakai Google Drive di Android?
-          </p>
-          <p className="mt-0.5">
-            Jika file <span className="mono-tabular">.vault</span> tampil abu-abu
-            atau masih online-only, buka aplikasi{" "}
-            <strong>Google Drive</strong> &rarr; ketuk <strong>⋮</strong> pada
-            file &rarr; <strong>Download</strong>, lalu pilih dari folder{" "}
-            <strong>Downloads</strong> di perangkat. Gunakan browser seperti
-            Chrome (bukan browser dalam aplikasi).
-          </p>
-        </div>
-      ) : null}
-
       <div>
         <label htmlFor="unlock-password" className="mb-1.5 block text-xs font-semibold">
           Master Password
