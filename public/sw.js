@@ -15,16 +15,19 @@ const APP_SHELL = [
   "/",
   "/vault",
   "/manifest.webmanifest",
+  "/favicon.ico",
   "/icons/azvault-logo.svg",
   "/icons/azvault-maskable.svg",
+  "/icons/favicon-32.png",
 ];
+const BUILD_ASSETS = [];
 const FONT_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com"]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => cache.addAll([...APP_SHELL, ...BUILD_ASSETS]))
       .catch(() => undefined),
   );
 });
@@ -61,7 +64,8 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(async () => {
           return (
-            (await caches.match(request)) ||
+            (await caches.match(request, { ignoreSearch: true })) ||
+            (await caches.match("/vault")) ||
             (await caches.match("/")) ||
             (await caches.match("/index.html")) ||
             Response.error()

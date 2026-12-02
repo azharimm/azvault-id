@@ -12,16 +12,17 @@ import {
   stripBom,
   type CsvTable,
 } from "./csv";
+import { isZipBytes, readZipEntry, ZipFormatError } from "./zip";
 
 /**
  * Client-side migration parsers for the import wizard.
  *
  * Supported sources:
  * - Bitwarden JSON export and Bitwarden CSV export
- * - 1Password CSV export
+ * - 1Password CSV and 1PUX (ZIP) export
  * - Chrome / Edge CSV export
  * - Firefox CSV export
- * - AzVault plaintext CSV export (round-trip)
+ * - AzVault plaintext JSON/CSV export (round-trip)
  *
  * Every parser maps to the existing three item types and runs entirely in
  * memory. Nothing here touches the network or the filesystem.
@@ -34,7 +35,7 @@ export type ImportSource =
   | "firefox"
   | "azvault";
 
-export type ImportFileFormat = "csv" | "json";
+export type ImportFileFormat = "csv" | "json" | "1pux";
 
 export type ColumnMapping = {
   sourceColumn: string;
@@ -458,6 +459,321 @@ function parseOnePasswordCsv(table: CsvTable): ParsedBody {
   };
 }
 
+const ONEPASSWORD_1PUX_MAPPING: ColumnMapping[] = [
+  { sourceColumn: "overview.title", targetField: "title" },
+  { sourceColumn: "overview.url", targetField: "url" },
+  { sourceColumn: "details.loginFields", targetField: "username / password" },
+  { sourceColumn: "details.sections[].totp", targetField: "totpSecret" },
+  { sourceColumn: "details.notesPlain", targetField: "notes / content" },
+  { sourceColumn: "overview.tags", targetField: "tags" },
+  { sourceColumn: "favIndex", targetField: "favorite" },
+  {
+    sourceColumn: "categoryUuid",
+    targetField: "item type",
+    description: "Catatan, kartu, dan identitas menjadi Secure Note.",
+  },
+];
+
+const ONEPASSWORD_CATEGORIES: Record<string, string> = {
+  "002": "Credit Card",
+  "004": "Identity",
+  "100": "Software License",
+  "101": "Bank Account",
+  "102": "Database",
+  "103": "Driver License",
+  "104": "Outdoor License",
+  "105": "Membership",
+  "106": "Passport",
+  "107": "Reward Program",
+  "108": "Social Security Number",
+  "109": "Wireless Router",
+  "110": "Server",
+  "111": "Email Account",
+  "113": "Medical Record",
+  "114": "SSH Key",
+};
+
+function format1puxFieldValue(value: unknown): {
+  kind: "totp" | "text" | "empty";
+  text: string;
+} {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? { kind: "text", text: trimmed } : { kind: "empty", text: "" };
+  }
+  if (!isRecord(value)) return { kind: "empty", text: "" };
+  if (typeof value.totp === "string" && value.totp.trim()) {
+    return { kind: "totp", text: value.totp.trim() };
+  }
+  for (const key of [
+    "string",
+    "concealed",
+    "email",
+    "url",
+    "phone",
+    "creditCardNumber",
+    "reference",
+  ]) {
+    const candidate = value[key];
+    if (typeof candidate === "string" && candidate.trim()) {
+      return { kind: "text", text: candidate.trim() };
+    }
+  }
+  if (typeof value.monthYear === "number" && value.monthYear > 0) {
+    const raw = String(value.monthYear);
+    if (raw.length === 6) {
+      return { kind: "text", text: `${raw.slice(4)}/${raw.slice(0, 4)}` };
+    }
+    return { kind: "text", text: raw };
+  }
+  if (typeof value.date === "number" && Number.isFinite(value.date)) {
+    return {
+      kind: "text",
+      text: new Date(value.date * 1000).toISOString().slice(0, 10),
+    };
+  }
+  if (isRecord(value.address)) {
+    const addr = value.address;
+    const parts = ["street", "city", "state", "zip", "country"]
+      .map((part) => asString(addr[part]).trim())
+      .filter(Boolean);
+    if (parts.length > 0) return { kind: "text", text: parts.join(", ") };
+  }
+  return { kind: "empty", text: "" };
+}
+
+function parseOnePassword1puxData(rawText: string): ParsedBody {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripBom(rawText));
+  } catch {
+    throw new ImportError(
+      "File JSON export.data dalam .1pux tidak dapat di-parse.",
+    );
+  }
+
+  if (!isRecord(parsed) || !Array.isArray(parsed.accounts)) {
+    throw new ImportError("Struktur export.data 1Password tidak dikenali.");
+  }
+
+  const items: VaultItem[] = [];
+  const warnings: string[] = [];
+  let skipped = 0;
+
+  for (const account of parsed.accounts) {
+    if (!isRecord(account) || !Array.isArray(account.vaults)) continue;
+    for (const vault of account.vaults) {
+      if (!isRecord(vault) || !Array.isArray(vault.items)) continue;
+      for (const raw of vault.items) {
+        if (!isRecord(raw)) {
+          skipped += 1;
+          continue;
+        }
+        const state = asString(raw.state).trim().toLowerCase();
+        if (state === "trashed" || state === "deleted") {
+          skipped += 1;
+          continue;
+        }
+
+        const overview = isRecord(raw.overview) ? raw.overview : {};
+        const details = isRecord(raw.details) ? raw.details : {};
+        const category = asString(raw.categoryUuid).trim();
+
+        const urlsList: string[] = [];
+        const primaryUrl = asString(overview.url).trim();
+        if (primaryUrl) urlsList.push(primaryUrl);
+        if (Array.isArray(overview.urls)) {
+          for (const entry of overview.urls) {
+            const candidate = isRecord(entry)
+              ? asString(entry.url).trim()
+              : asString(entry).trim();
+            if (candidate && !urlsList.includes(candidate)) {
+              urlsList.push(candidate);
+            }
+          }
+        }
+        const url = urlsList[0] ?? "";
+        const extraUrlsNote =
+          urlsList.length > 1
+            ? `URL tambahan:\n${urlsList.slice(1).join("\n")}`
+            : "";
+
+        const rawTitle = asString(overview.title).trim();
+        const title = rawTitle || titleFromUrl(url) || "Tanpa judul";
+
+        const rawTags = Array.isArray(overview.tags)
+          ? overview.tags.map(asString).map((tag) => tag.trim()).filter(Boolean)
+          : [];
+        const tags =
+          state === "archived" && !rawTags.includes("archived")
+            ? [...rawTags, "archived"]
+            : rawTags;
+        const favorite = typeof raw.favIndex === "number" && raw.favIndex > 0;
+
+        let username = "";
+        let password = asString(details.password);
+        const extraLoginLines: string[] = [];
+
+        if (Array.isArray(details.loginFields)) {
+          for (const field of details.loginFields) {
+            if (!isRecord(field)) continue;
+            const value = asString(field.value);
+            if (!value) continue;
+            const designation = asString(field.designation).toLowerCase();
+            const fieldType = asString(field.fieldType).toUpperCase();
+            const fieldName = asString(field.name || field.id);
+
+            if ((designation === "username" || (!designation && fieldType === "T" && !username)) && !username) {
+              username = value;
+            } else if ((designation === "password" || (!designation && fieldType === "P" && !password)) && !password) {
+              password = value;
+            } else {
+              extraLoginLines.push(`${fieldName || "Field"}: ${value}`);
+            }
+          }
+        }
+
+        let totpSecret = "";
+        const sectionLines: string[] = [];
+        const apiPairs: Array<{ key: string; value: string }> = [];
+
+        if (Array.isArray(details.sections)) {
+          for (const section of details.sections) {
+            if (!isRecord(section) || !Array.isArray(section.fields)) continue;
+            const sectionTitle = asString(section.title).trim();
+            for (const field of section.fields) {
+              if (!isRecord(field)) continue;
+              const label =
+                asString(field.title).trim() || asString(field.id).trim() || "Field";
+              const formatted = format1puxFieldValue(field.value);
+              if (formatted.kind === "empty") continue;
+
+              if (formatted.kind === "totp" && !totpSecret) {
+                totpSecret = formatted.text;
+              } else {
+                const prefix = sectionTitle ? `[${sectionTitle}] ` : "";
+                sectionLines.push(`${prefix}${label}: ${formatted.text}`);
+                apiPairs.push({
+                  key: label,
+                  value: formatted.text,
+                });
+              }
+            }
+          }
+        }
+
+        let notes = asString(details.notesPlain);
+        notes = appendNotes(notes, extraUrlsNote);
+        notes = appendNotes(notes, extraLoginLines.join("\n"));
+
+        if (category === "003") {
+          const content = appendNotes(notes, sectionLines.join("\n"));
+          items.push(makeNote(title, content, { tags, favorite }));
+          continue;
+        }
+
+        if (category === "112") {
+          const pairs = [...apiPairs];
+          if (username) {
+            pairs.unshift({ key: "USERNAME", value: username });
+          }
+          if (password) {
+            pairs.unshift({ key: "CREDENTIAL", value: password });
+          }
+          if (pairs.length > 0) {
+            items.push(
+              makeApiSecret({
+                title,
+                service: rawTitle || titleFromUrl(url),
+                pairs,
+                notes,
+                tags,
+                favorite,
+              }),
+            );
+            continue;
+          }
+        }
+
+        if (
+          category === "001" ||
+          category === "005" ||
+          (!category && (username || password || url || totpSecret))
+        ) {
+          notes = appendNotes(notes, sectionLines.join("\n"));
+          items.push(
+            makeLogin({
+              title,
+              username,
+              password,
+              url,
+              totpSecret,
+              notes,
+              tags,
+              favorite,
+            }),
+          );
+          continue;
+        }
+
+        const fullNote = appendNotes(notes, sectionLines.join("\n"));
+        const categoryLabel = ONEPASSWORD_CATEGORIES[category] || "1Password";
+        warnings.push(`"${title}" (${categoryLabel}) diimpor sebagai Secure Note.`);
+        items.push(makeNote(title, fullNote, { tags, favorite }));
+      }
+    }
+  }
+
+  return {
+    headers: ["accounts[].vaults[].items[] (export.data)"],
+    mapping: ONEPASSWORD_1PUX_MAPPING,
+    items,
+    skipped,
+    warnings,
+  };
+}
+
+export async function parseOnePassword1pux(
+  bytes: Uint8Array,
+): Promise<ImportPreview> {
+  let entry: Uint8Array | null;
+  try {
+    entry = await readZipEntry(bytes, "export.data");
+  } catch (caught) {
+    if (caught instanceof ZipFormatError) {
+      throw new ImportError(caught.message);
+    }
+    throw new ImportError("File ZIP .1pux tidak valid atau rusak.");
+  }
+
+  if (!entry) {
+    throw new ImportError("File export.data tidak ditemukan dalam arsip .1pux.");
+  }
+
+  const text = new TextDecoder("utf-8", { fatal: false }).decode(entry);
+  if (!text.trim()) {
+    throw new ImportError("File kosong.");
+  }
+
+  const body = parseOnePassword1puxData(text);
+  if (body.items.length === 0) {
+    throw new ImportError(
+      "Tidak ada item yang dapat diimpor. Periksa format kolom file.",
+    );
+  }
+
+  return {
+    source: "onepassword",
+    label: IMPORT_SOURCE_LABEL.onepassword,
+    format: "1pux",
+    headers: body.headers,
+    mapping: body.mapping,
+    items: body.items,
+    skipped: body.skipped,
+    warnings: body.warnings,
+  };
+}
+
 const BROWSER_MAPPING: ColumnMapping[] = [
   { sourceColumn: "name / url", targetField: "title" },
   { sourceColumn: "url", targetField: "url" },
@@ -829,4 +1145,29 @@ export function parseImport(
     skipped: body.skipped,
     warnings: body.warnings,
   };
+}
+
+export async function parseImportFile(
+  input: Uint8Array | string,
+  options: { source?: ImportSource; fileName?: string } = {},
+): Promise<ImportPreview> {
+  if (typeof input === "string") {
+    return parseImport(input, options);
+  }
+  if (input.byteLength === 0) {
+    throw new ImportError("File kosong.");
+  }
+
+  const is1puxName = (options.fileName ?? "").toLowerCase().endsWith(".1pux");
+  if (isZipBytes(input) || is1puxName) {
+    if (options.source && options.source !== "onepassword") {
+      throw new ImportError(
+        "Sumber yang dipilih tidak mendukung format .1pux (pilih 1Password).",
+      );
+    }
+    return parseOnePassword1pux(input);
+  }
+
+  const text = new TextDecoder("utf-8", { fatal: false }).decode(input);
+  return parseImport(text, options);
 }

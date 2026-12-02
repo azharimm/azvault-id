@@ -32,6 +32,7 @@ import {
 import {
   ensureHandlePermission,
   hasWriteAccess,
+  rememberHandle,
   type FsHandle,
 } from "@/lib/storage/fs-access";
 import {
@@ -435,6 +436,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         input.source.bytes,
         input.masterPassword,
       );
+
+      if (handle && input.source.mode === "fs") {
+        void rememberHandle(handle);
+      }
 
       zeroize(keyRef.current);
       keyRef.current = key;

@@ -1,5 +1,6 @@
 import {
   ensureHandlePermission,
+  forgetHandle,
   pickOpenHandle,
   pickSaveHandle,
   readHandleFile,
@@ -123,13 +124,41 @@ export async function readUploadedFile(file: File): Promise<SelectedVault> {
   };
 }
 
+export type ReopenRememberedResult =
+  | { status: "opened"; vault: SelectedVault }
+  | { status: "missing" }
+  | { status: "denied" };
+
+/** Returns the remembered File System Access filename without prompting permission. */
+export async function getRememberedVaultName(): Promise<string | null> {
+  if (!supportsFileSystemAccess()) return null;
+  const handle = await recallHandle();
+  return handle?.name ?? null;
+}
+
+/** Clears the remembered File System Access handle from IndexedDB. */
+export async function forgetRememberedVault(): Promise<void> {
+  await forgetHandle();
+}
+
+/** Re-opens the last granted handle with explicit status for missing/denied cases. */
+export async function tryReopenRememberedVault(): Promise<ReopenRememberedResult> {
+  const handle = await recallHandle();
+  if (!handle) return { status: "missing" };
+  if (!(await ensureHandlePermission(handle, "read"))) {
+    return { status: "denied" };
+  }
+  const { bytes, name, lastModified } = await readHandleFile(handle);
+  return {
+    status: "opened",
+    vault: { mode: "fs", name, bytes, handle, lastModified, persisted: true },
+  };
+}
+
 /** Re-opens the last granted handle (re-requesting permission on click). */
 export async function reopenRememberedVault(): Promise<SelectedVault | null> {
-  const handle = await recallHandle();
-  if (!handle) return null;
-  if (!(await ensureHandlePermission(handle, "read"))) return null;
-  const { bytes, name, lastModified } = await readHandleFile(handle);
-  return { mode: "fs", name, bytes, handle, lastModified, persisted: true };
+  const result = await tryReopenRememberedVault();
+  return result.status === "opened" ? result.vault : null;
 }
 
 /** Persists encrypted bytes to the chosen target. */

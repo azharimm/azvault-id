@@ -148,6 +148,13 @@ export const id = {
   "vault.create.failed": "Gagal membuat vault. Coba lagi.",
 
   "vault.unlock.pickFile": "Pilih file .vault",
+  "vault.unlock.reopenLast": "Buka vault terakhir: {name}",
+  "vault.unlock.reopenHint": "Klik untuk meminta ulang izin baca file di perangkat ini.",
+  "vault.unlock.reopenDenied":
+    "Izin baca untuk {name} ditolak. Pilih file secara manual atau coba lagi.",
+  "vault.unlock.reopenMissing":
+    "Vault terakhir tidak ditemukan. Silakan pilih file .vault secara manual.",
+  "vault.unlock.forgetLastAria": "Lupakan vault terakhir",
   "vault.unlock.waitingFile": "Menunggu file…",
   "vault.unlock.changeFile": "Ganti",
   "vault.unlock.modeFs": "File System Access",
@@ -353,13 +360,13 @@ export const id = {
   "importExport.sourceAuto":
     "Tanpa pilihan sumber, format file dideteksi otomatis.",
   "importExport.dropzoneTitle": "Klik untuk pilih atau seret file ekspor ke sini",
-  "importExport.dropzoneHint": ".csv / .json · tidak pernah diunggah ke server",
+  "importExport.dropzoneHint": ".csv / .json / .1pux · tidak pernah diunggah ke server",
   "importExport.fileTooLarge": "File terlalu besar (maksimal 5 MB).",
   "importExport.readFailed": "Gagal membaca file import.",
   "importExport.postImportTitle": "Segera Hapus File {file} Anda!",
   "importExport.postImportRawFile": "mentah",
   "importExport.postImportBody":
-    "{count} item berhasil dienkripsi ke vault. Demi keamanan, hapus permanen file CSV/JSON yang tidak terenkripsi dari folder Downloads dan Trash komputer Anda.",
+    "{count} item berhasil dienkripsi ke vault. Demi keamanan, hapus permanen file CSV/JSON/.1pux yang tidak terenkripsi dari folder Downloads dan Trash komputer Anda.",
   "importExport.previewTitle":
     "Preview Pemetaan Kolom · {count} item siap diimpor",
   "importExport.sourceCol": "Kolom Sumber",

@@ -39,6 +39,8 @@ describe("PWA shell assets", () => {
     expect(sw).toContain('addEventListener("install"');
     expect(sw).toContain('addEventListener("activate"');
     expect(sw).toContain('addEventListener("fetch"');
+    expect(sw).toContain("BUILD_ASSETS");
+    expect(sw).toContain("caches.match");
   });
 });
 

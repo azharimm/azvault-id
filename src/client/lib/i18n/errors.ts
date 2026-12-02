@@ -52,6 +52,21 @@ const EXACT_ERROR_EN: Record<string, string> = {
   "Struktur JSON AzVault tidak dikenali.": "Unrecognized AzVault JSON structure.",
   "Format file tidak dikenali. Pilih sumber import secara manual.":
     "Unrecognized file format. Choose an import source manually.",
+  "File ZIP .1pux tidak valid atau rusak.":
+    "Invalid or corrupted .1pux ZIP file.",
+  "Arsip .1pux terenkripsi tidak didukung.":
+    "Encrypted .1pux archives are not supported.",
+  "Metode kompresi ZIP tidak didukung.": "Unsupported ZIP compression method.",
+  "File export.data tidak ditemukan dalam arsip .1pux.":
+    "export.data was not found inside the .1pux archive.",
+  "Ukuran export.data melebihi batas aman.":
+    "export.data size exceeds the safe limit.",
+  "File JSON export.data dalam .1pux tidak dapat di-parse.":
+    "Could not parse export.data JSON inside .1pux.",
+  "Struktur export.data 1Password tidak dikenali.":
+    "Unrecognized 1Password export.data structure.",
+  "Sumber yang dipilih tidak mendukung format .1pux (pilih 1Password).":
+    "The selected source does not support .1pux format (choose 1Password).",
   "CSV tidak memiliki baris header yang valid.":
     "CSV does not have a valid header row.",
   "Sumber import tidak didukung.": "Unsupported import source.",

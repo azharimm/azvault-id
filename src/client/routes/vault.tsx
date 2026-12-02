@@ -7,11 +7,13 @@ import {
   FileLock2,
   FolderOpen,
   HardDrive,
+  History,
   KeyRound,
   Loader2,
   LockKeyhole,
   ShieldCheck,
   Upload,
+  X,
 } from "lucide-react";
 import {
   useEffect,
@@ -43,9 +45,12 @@ import {
 } from "@/lib/security/strength";
 import {
   chooseSaveTarget,
+  forgetRememberedVault,
+  getRememberedVaultName,
   readUploadedFile,
   supportsFileSystemAccess,
   tryChooseExistingVault,
+  tryReopenRememberedVault,
   type SelectedVault,
 } from "@/lib/storage/vault-storage";
 import { VaultProvider, useVault } from "@/lib/vault/provider";
@@ -564,6 +569,19 @@ function UnlockForm() {
   const [fsFallbackKind, setFsFallbackKind] = useState<
     "unsupported" | "failed" | null
   >(null);
+  const [rememberedName, setRememberedName] = useState<string | null>(null);
+  const [reopening, setReopening] = useState(false);
+
+  useEffect(() => {
+    if (!fsSupported) return;
+    let active = true;
+    void getRememberedVaultName().then((name) => {
+      if (active) setRememberedName(name);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fsSupported]);
 
   useEffect(() => {
     if (cooldownUntil <= 0) {
@@ -611,6 +629,46 @@ function UnlockForm() {
       switchToFallbackPicker("failed");
     } finally {
       setOpening(false);
+    }
+  };
+
+  const clearRemembered = async () => {
+    setRememberedName(null);
+    await forgetRememberedVault();
+  };
+
+  const reopenLast = async () => {
+    if (!rememberedName || reopening) return;
+    const targetName = rememberedName;
+    setError(null);
+    setFsFallbackKind(null);
+    setReopening(true);
+    try {
+      const result = await tryReopenRememberedVault();
+      if (result.status === "missing") {
+        setRememberedName(null);
+        await forgetRememberedVault();
+        setError(t("vault.unlock.reopenMissing"));
+        return;
+      }
+      if (result.status === "denied") {
+        setError(t("vault.unlock.reopenDenied", { name: targetName }));
+        return;
+      }
+      parseVault(result.vault.bytes);
+      setSource(result.vault);
+      setPassword("");
+      setRememberedName(result.vault.name);
+    } catch (caught) {
+      setRememberedName(null);
+      await forgetRememberedVault();
+      setError(
+        caught instanceof VaultFormatError
+          ? t("vault.unlock.invalidVault", { reason: localize(caught.message) })
+          : t("vault.unlock.reopenMissing"),
+      );
+    } finally {
+      setReopening(false);
     }
   };
 
@@ -735,21 +793,59 @@ function UnlockForm() {
           </div>
         </div>
       ) : fsSupported ? (
-        <button
-          type="button"
-          onClick={pickFile}
-          disabled={opening}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-paper-border bg-paper-bg/50 px-4 py-6 text-sm font-medium text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:bg-vault-bg/40 dark:text-vault-muted dark:hover:text-vault-ink"
-        >
-          {opening ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <FolderOpen className="size-4" />
-          )}
-          {opening
-            ? t("vault.unlock.waitingFile")
-            : t("vault.unlock.pickFile")}
-        </button>
+        <div className="space-y-2.5">
+          {rememberedName ? (
+            <div className="flex items-center gap-2 rounded-xl border border-brand-600/25 bg-brand-600/8 p-1.5 dark:border-brand-400/25 dark:bg-brand-500/10">
+              <button
+                type="button"
+                onClick={reopenLast}
+                disabled={opening || reopening}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-brand-600/10 dark:hover:bg-brand-500/15"
+              >
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-700/15 text-brand-700 dark:bg-brand-500/20 dark:text-brand-400">
+                  {reopening ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <History className="size-4" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-semibold text-paper-ink dark:text-vault-ink">
+                    {t("vault.unlock.reopenLast", { name: rememberedName })}
+                  </span>
+                  <span className="block truncate text-[11px] text-paper-muted dark:text-vault-muted">
+                    {t("vault.unlock.reopenHint")}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={clearRemembered}
+                aria-label={t("vault.unlock.forgetLastAria")}
+                title={t("vault.unlock.forgetLastAria")}
+                className="mr-1 rounded-lg p-1.5 text-paper-muted transition-colors hover:bg-paper-surface hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-surface dark:hover:text-vault-ink"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={pickFile}
+            disabled={opening || reopening}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-paper-border bg-paper-bg/50 px-4 py-6 text-sm font-medium text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:bg-vault-bg/40 dark:text-vault-muted dark:hover:text-vault-ink"
+          >
+            {opening ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <FolderOpen className="size-4" />
+            )}
+            {opening
+              ? t("vault.unlock.waitingFile")
+              : t("vault.unlock.pickFile")}
+          </button>
+        </div>
       ) : (
         <label
           htmlFor={fileInputId}

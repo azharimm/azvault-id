@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import {
   IMPORT_SOURCE_LABEL,
-  parseImport,
+  parseImportFile,
   type ImportPreview,
   type ImportSource,
 } from "@/lib/import-export/importers";
@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 
 const SOURCES: Array<{ id: ImportSource; label: string; hint: string }> = [
   { id: "bitwarden", label: "Bitwarden", hint: ".json / .csv" },
-  { id: "onepassword", label: "1Password", hint: ".csv" },
+  { id: "onepassword", label: "1Password", hint: ".csv / .1pux" },
   { id: "chrome", label: "Chrome / Edge", hint: ".csv" },
   { id: "firefox", label: "Firefox", hint: ".csv" },
 ];
@@ -119,8 +119,8 @@ export function ImportExportDialog({
       return;
     }
     try {
-      const text = await file.text();
-      const result = parseImport(text, {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = await parseImportFile(bytes, {
         source: sourceHint ?? undefined,
         fileName: file.name,
       });
@@ -295,7 +295,7 @@ export function ImportExportDialog({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,.json,text/csv,application/json"
+                accept=".csv,.json,.1pux,text/csv,application/json,application/zip,application/octet-stream"
                 onChange={handleInputChange}
                 className="hidden"
               />

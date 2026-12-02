@@ -35,14 +35,13 @@ concept. You can expect an initial response within 5 business days.
 | Concern | Choice |
 | --- | --- |
 | Key derivation (KDF) | Argon2id — memory ≥ 64 MB, iterations ≥ 3 |
-| Authenticated encryption (AEAD) | XChaCha20-Poly1305 (fallback AES-256-GCM) |
-| Integrity | AEAD tag over header + payload (Aad binds KDF params) |
-| Safe writes | atomic write: `.tmp` → `fsync` → `rename` |
+| Authenticated encryption (AEAD) | XChaCha20-Poly1305 |
+| Integrity | AEAD tag over header + payload (AAD binds KDF params) |
+| Safe writes | atomic stream (`FileSystemWritableFileStream.createWritable()` → `close()`) or download fallback |
 | Memory hygiene | `zeroize()` key material on auto-lock |
 
-Locked decisions and the open `.vault` format live in `DEV_PLAN_AzVault.md`
-(workspace) and `VAULT_FORMAT.md`. The format must stay independently auditable
-and decryptable with a standalone script.
+The open `.vault` v1 specification lives in [`VAULT_FORMAT.md`](./VAULT_FORMAT.md). The
+format stays independently auditable and decryptable with a standalone script.
 
 ## Non-Goals (MVP v1.0)
 

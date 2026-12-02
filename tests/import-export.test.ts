@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { deflateRawSync } from "node:zlib";
 
 import type {
   VaultApiSecretItem,
@@ -18,6 +19,7 @@ import {
   ImportError,
   detectImportSource,
   parseImport,
+  parseImportFile,
 } from "../src/client/lib/import-export/importers";
 
 const BITWARDEN_JSON = JSON.stringify({
@@ -328,5 +330,245 @@ describe("plaintext export", () => {
     expect(exportBaseName("pribadi.vault")).toBe("pribadi");
     expect(exportBaseName(null)).toBe("azvault");
     expect(plaintextExportFileName("pribadi.vault", "csv")).toBe("pribadi.csv");
+  });
+});
+
+function buildTestZip(
+  files: Array<{ name: string; content: string; method?: 0 | 8; flags?: number }>,
+): Uint8Array {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const cdParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const file of files) {
+    const nameBytes = encoder.encode(file.name);
+    const rawBytes = encoder.encode(file.content);
+    const method = file.method ?? 8;
+    const flags = (file.flags ?? 0) | 0x0800;
+    const payload =
+      method === 8 ? new Uint8Array(deflateRawSync(rawBytes)) : rawBytes;
+
+    const lfh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lfh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, flags, true);
+    lv.setUint16(8, method, true);
+    lv.setUint32(18, payload.length, true);
+    lv.setUint32(22, rawBytes.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lfh.set(nameBytes, 30);
+
+    const cdfh = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cdfh.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, flags, true);
+    cv.setUint16(10, method, true);
+    cv.setUint32(20, payload.length, true);
+    cv.setUint32(24, rawBytes.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    cdfh.set(nameBytes, 46);
+
+    localParts.push(lfh, payload);
+    cdParts.push(cdfh);
+    offset += lfh.length + payload.length;
+  }
+
+  const cdSize = cdParts.reduce((sum, part) => sum + part.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+
+  const total = offset + cdSize + eocd.length;
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const part of [...localParts, ...cdParts, eocd]) {
+    out.set(part, pos);
+    pos += part.length;
+  }
+  return out;
+}
+
+const SAMPLE_1PUX_DATA = JSON.stringify({
+  accounts: [
+    {
+      vaults: [
+        {
+          attrs: { name: "Personal" },
+          items: [
+            {
+              uuid: "1p-login",
+              favIndex: 1,
+              state: "active",
+              categoryUuid: "001",
+              overview: {
+                title: "GitHub",
+                url: "https://github.com",
+                urls: [
+                  { label: "web", url: "https://github.com" },
+                  { label: "gist", url: "https://gist.github.com" },
+                ],
+                tags: ["dev", "code"],
+              },
+              details: {
+                loginFields: [
+                  { designation: "username", value: "octocat" },
+                  { designation: "password", value: "s3cret-gh" },
+                ],
+                notesPlain: "primary account",
+                sections: [
+                  {
+                    title: "2FA",
+                    fields: [
+                      {
+                        title: "one-time password",
+                        value: {
+                          totp: "otpauth://totp/GitHub:octocat?secret=JBSWY3DPEHPK3PXP",
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+            {
+              uuid: "1p-note",
+              favIndex: 0,
+              state: "archived",
+              categoryUuid: "003",
+              overview: { title: "Catatan Pribadi", tags: ["personal"] },
+              details: { notesPlain: "isi catatan rahasia" },
+            },
+            {
+              uuid: "1p-api",
+              favIndex: 0,
+              state: "active",
+              categoryUuid: "112",
+              overview: { title: "OpenAI API" },
+              details: {
+                sections: [
+                  {
+                    title: "",
+                    fields: [
+                      {
+                        title: "API_KEY",
+                        value: { concealed: "sk-test-123" },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+            {
+              uuid: "1p-card",
+              favIndex: 0,
+              state: "active",
+              categoryUuid: "002",
+              overview: { title: "BCA Card" },
+              details: {
+                sections: [
+                  {
+                    title: "Card",
+                    fields: [
+                      {
+                        title: "number",
+                        value: { creditCardNumber: "4111111111111111" },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+            {
+              uuid: "1p-trashed",
+              state: "trashed",
+              categoryUuid: "001",
+              overview: { title: "Trashed Item" },
+              details: {},
+            },
+          ],
+        },
+      ],
+    },
+  ],
+});
+
+describe("1Password .1pux importer", () => {
+  test("parses deflate-compressed .1pux archives across item types", async () => {
+    const zipBytes = buildTestZip([
+      { name: "export.attributes", content: '{"version":1}', method: 0 },
+      { name: "export.data", content: SAMPLE_1PUX_DATA, method: 8 },
+    ]);
+
+    const preview = await parseImportFile(zipBytes, { fileName: "backup.1pux" });
+    expect(preview.source).toBe("onepassword");
+    expect(preview.format).toBe("1pux");
+    expect(preview.skipped).toBe(1);
+    expect(preview.items).toHaveLength(4);
+    expect(preview.warnings).toEqual([
+      '"BCA Card" (Credit Card) diimpor sebagai Secure Note.',
+    ]);
+
+    const gh = login(preview.items[0]);
+    expect(gh.title).toBe("GitHub");
+    expect(gh.username).toBe("octocat");
+    expect(gh.password).toBe("s3cret-gh");
+    expect(gh.url).toBe("https://github.com");
+    expect(gh.totpSecret).toBe(
+      "otpauth://totp/GitHub:octocat?secret=JBSWY3DPEHPK3PXP",
+    );
+    expect(gh.favorite).toBe(true);
+    expect(gh.tags).toEqual(["dev", "code"]);
+    expect(gh.notes).toContain("https://gist.github.com");
+
+    const secNote = note(preview.items[1]);
+    expect(secNote.title).toBe("Catatan Pribadi");
+    expect(secNote.content).toBe("isi catatan rahasia");
+    expect(secNote.tags).toEqual(["personal", "archived"]);
+
+    const apiItem = preview.items[2] as VaultApiSecretItem;
+    expect(apiItem.type).toBe("api_secret");
+    expect(apiItem.pairs[0]?.key).toBe("API_KEY");
+    expect(apiItem.pairs[0]?.value).toBe("sk-test-123");
+
+    const card = note(preview.items[3]);
+    expect(card.content).toContain("4111111111111111");
+  });
+
+  test("parses stored (uncompressed) .1pux archives", async () => {
+    const zipBytes = buildTestZip([
+      { name: "export.data", content: SAMPLE_1PUX_DATA, method: 0 },
+    ]);
+    const preview = await parseImportFile(zipBytes, {
+      source: "onepassword",
+      fileName: "stored.1pux",
+    });
+    expect(preview.items).toHaveLength(4);
+  });
+
+  test("rejects missing export.data, corrupted ZIP, or encrypted entries", async () => {
+    const noDataZip = buildTestZip([{ name: "readme.txt", content: "hi" }]);
+    await expect(
+      parseImportFile(noDataZip, { fileName: "empty.1pux" }),
+    ).rejects.toThrow(ImportError);
+
+    const encryptedZip = buildTestZip([
+      { name: "export.data", content: SAMPLE_1PUX_DATA, flags: 0x0001 },
+    ]);
+    await expect(
+      parseImportFile(encryptedZip, { fileName: "enc.1pux" }),
+    ).rejects.toThrow(ImportError);
+
+    await expect(
+      parseImportFile(new Uint8Array([1, 2, 3, 4]), { fileName: "bad.1pux" }),
+    ).rejects.toThrow(ImportError);
   });
 });

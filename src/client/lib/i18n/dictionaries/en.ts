@@ -150,6 +150,13 @@ export const en: Messages = {
   "vault.create.failed": "Failed to create vault. Please try again.",
 
   "vault.unlock.pickFile": "Choose .vault file",
+  "vault.unlock.reopenLast": "Open last vault: {name}",
+  "vault.unlock.reopenHint": "Click to re-grant read access on this device.",
+  "vault.unlock.reopenDenied":
+    "Read access for {name} was denied. Choose the file manually or try again.",
+  "vault.unlock.reopenMissing":
+    "The last vault could not be found. Choose a .vault file manually.",
+  "vault.unlock.forgetLastAria": "Forget remembered vault",
   "vault.unlock.waitingFile": "Waiting for file…",
   "vault.unlock.changeFile": "Change",
   "vault.unlock.modeFs": "File System Access",
@@ -353,13 +360,13 @@ export const en: Messages = {
   "importExport.sourceAuto":
     "Without a source selection, file format is detected automatically.",
   "importExport.dropzoneTitle": "Click to choose or drag an export file here",
-  "importExport.dropzoneHint": ".csv / .json · never uploaded to any server",
+  "importExport.dropzoneHint": ".csv / .json / .1pux · never uploaded to any server",
   "importExport.fileTooLarge": "File is too large (maximum 5 MB).",
   "importExport.readFailed": "Failed to read import file.",
   "importExport.postImportTitle": "Delete Your {file} File Immediately!",
   "importExport.postImportRawFile": "raw",
   "importExport.postImportBody":
-    "{count} items were encrypted into your vault. For security, permanently delete the unencrypted CSV/JSON file from your Downloads and Trash.",
+    "{count} items were encrypted into your vault. For security, permanently delete the unencrypted CSV/JSON/.1pux file from your Downloads and Trash.",
   "importExport.previewTitle":
     "Column Mapping Preview · {count} items ready to import",
   "importExport.sourceCol": "Source Column",
