@@ -1,6 +1,7 @@
 /* AzVault service worker — offline app shell.
- * Only same-origin app assets and web fonts are cached. The vault file
- * (.vault) and any secret never pass through here.
+ * Only same-origin app assets are cached; cross-origin font requests bypass the
+ * service worker so strict CSP `connect-src 'self'` stays intact. The vault
+ * file (.vault) and any secret never pass through here.
  *
  * Notes on correctness:
  * - We intentionally do NOT call skipWaiting()/clients.claim(). Yanking control
@@ -21,7 +22,6 @@ const APP_SHELL = [
   "/icons/favicon-32.png",
 ];
 const BUILD_ASSETS = [];
-const FONT_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com"]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -49,9 +49,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  const cacheable =
-    url.origin === self.location.origin || FONT_HOSTS.has(url.hostname);
-  if (!cacheable) return;
+  if (url.origin !== self.location.origin) return;
 
   // Navigation requests: network-first, fall back to the cached shell offline.
   if (request.mode === "navigate") {

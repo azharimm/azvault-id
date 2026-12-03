@@ -42,6 +42,16 @@ describe("PWA shell assets", () => {
     expect(sw).toContain("BUILD_ASSETS");
     expect(sw).toContain("caches.match");
   });
+
+  test("service worker only intercepts same-origin requests so strict connect-src 'self' holds", () => {
+    const sw = readFileSync(
+      new URL("../public/sw.js", import.meta.url),
+      "utf8",
+    );
+    expect(sw).toContain("url.origin !== self.location.origin");
+    expect(sw).not.toContain("fonts.googleapis.com");
+    expect(sw).not.toContain("fonts.gstatic.com");
+  });
 });
 
 describe("edge server", () => {
