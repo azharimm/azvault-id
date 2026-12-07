@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
+  ChevronRight,
+  CircleCheck,
   Clock,
   Eye,
   EyeOff,
@@ -11,16 +13,21 @@ import {
   KeyRound,
   Loader2,
   LockKeyhole,
+  LockOpen,
+  Plus,
   ShieldCheck,
   Upload,
   X,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -29,7 +36,6 @@ import {
 import { BrandWordmark, Logo } from "@/components/brand";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
 import { Workspace } from "@/components/workspace/workspace";
 import {
   parseVault,
@@ -53,16 +59,13 @@ import {
   tryReopenRememberedVault,
   type SelectedVault,
 } from "@/lib/storage/vault-storage";
-import { VaultProvider, useVault } from "@/lib/vault/provider";
 import { ClipboardProvider } from "@/lib/vault/clipboard";
+import { VaultProvider, useVault } from "@/lib/vault/provider";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/vault")({
   component: VaultPage,
 });
-
-const INPUT_CLASS =
-  "w-full rounded-xl border border-paper-border bg-paper-card px-3.5 py-2.5 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600/30 dark:border-vault-border dark:bg-vault-bg dark:focus:border-brand-500";
 
 const STRENGTH_LABEL_KEYS: ReadonlyArray<MessageKey> = [
   "strength.empty",
@@ -71,6 +74,14 @@ const STRENGTH_LABEL_KEYS: ReadonlyArray<MessageKey> = [
   "strength.strong",
   "strength.veryStrong",
 ];
+
+const STRENGTH_COLORS = [
+  "var(--av-muted)",
+  "var(--av-danger)",
+  "var(--av-copper)",
+  "var(--color-brand-600)",
+  "var(--av-primary)",
+] as const;
 
 function VaultPage() {
   return (
@@ -93,120 +104,76 @@ function VaultApp() {
   return <AuthView />;
 }
 
-function PinUnlockView() {
+function AuthShellHeader() {
   const { t } = useI18n();
-  const { fileName, unlockWithPin, lockVault } = useVault();
-  const [pin, setPin] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  const submit = async () => {
-    if (pin.length < 4 || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const ok = await unlockWithPin(pin);
-      if (!ok) {
-        setError(t("vault.pin.wrong"));
-        setPin("");
-        inputRef.current?.focus();
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <div className="flex min-h-screen flex-col bg-paper-bg dark:bg-vault-bg">
-      <div className="flex items-center justify-end gap-2 px-4 pt-4 sm:px-6">
+    <header className="av-uv-head">
+      <Link to="/" aria-label={t("brand.homeAria")}>
+        <BrandWordmark />
+      </Link>
+      <div className="flex items-center gap-2">
         <LanguageToggle />
         <ThemeToggle />
       </div>
+    </header>
+  );
+}
 
-      <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-sm">
-          <div className="mb-6 flex flex-col items-center text-center">
-            <Logo className="size-14" />
-            <h1 className="mt-3 text-xl font-bold tracking-tight">
-              {t("vault.pin.title")}
-            </h1>
-            <p className="mt-1 text-xs text-paper-muted dark:text-vault-muted">
-              {t("vault.pin.subtitle", {
-                file: fileName ?? t("vault.pin.defaultFile"),
-              })}
-            </p>
-          </div>
-
-          <form
-            onSubmit={(event: FormEvent) => {
-              event.preventDefault();
-              void submit();
-            }}
-            className="rounded-2xl border border-paper-border bg-paper-card p-5 shadow-sm dark:border-vault-border dark:bg-vault-card"
-          >
-            <label className="block">
-              <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                <LockKeyhole className="size-3.5" />
-                {t("vault.pin.label")}
-              </span>
-              <input
-                ref={inputRef}
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                value={pin}
-                onChange={(event) =>
-                  setPin(event.target.value.replace(/\D/g, "").slice(0, 8))
-                }
-                placeholder="••••"
-                aria-label={t("vault.pin.aria")}
-                className={cn(
-                  INPUT_CLASS,
-                  "mono-tabular text-center text-xl tracking-[0.5em]",
-                )}
-              />
-            </label>
-
-            {error ? <ErrorNote>{error}</ErrorNote> : null}
-
-            <Button
-              type="submit"
-              className="mt-3 w-full"
-              disabled={pin.length < 4 || busy}
-            >
-              {busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}
-              {t("vault.pin.unlockBtn")}
-            </Button>
-
-            <button
-              type="button"
-              onClick={lockVault}
-              className="mt-3 w-full text-center text-[11px] font-medium text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-            >
-              {t("vault.pin.forgetBtn")}
-            </button>
-          </form>
-
-          <div className="mt-4 flex items-center justify-center gap-2 text-[11px] text-paper-muted dark:text-vault-muted">
-            <ShieldCheck className="size-3.5" />
-            {t("vault.pin.sessionNote")}
-          </div>
-        </div>
-      </main>
+function OrbitingLogoTile() {
+  return (
+    <div className="av-uv-tile">
+      <svg className="av-orbit" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="46" />
+      </svg>
+      <Logo className="av-uv-logo size-14 rounded-[17px] shadow-[var(--av-glow)] transition-transform duration-500" />
+      <span className="av-uv-ok" aria-hidden="true">
+        <LockOpen className="size-3.5" />
+      </span>
     </div>
   );
 }
 
-function formatClock(totalSeconds: number): string {
-  const safe = Math.max(0, totalSeconds);
-  const minutes = Math.floor(safe / 60);
-  const seconds = safe % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+function KdfProgress({ active }: { active: boolean }) {
+  const { t } = useI18n();
+  const [stage, setStage] = useState<1 | 2>(1);
+
+  useEffect(() => {
+    if (!active) {
+      setStage(1);
+      return;
+    }
+    const timer = window.setTimeout(() => setStage(2), 320);
+    return () => window.clearTimeout(timer);
+  }, [active]);
+
+  return (
+    <div
+      className={cn(
+        "av-kdf",
+        active && "on",
+        active && (stage === 1 ? "s1" : "s2"),
+      )}
+      aria-live="polite"
+      aria-hidden={!active}
+    >
+      <div className="av-kdf-bar">
+        <i />
+      </div>
+      <div className="av-kdf-steps">
+        <span className="k1 mono-tabular">Argon2id</span>
+        <ChevronRight className="size-3" />
+        <span className="k2 mono-tabular">XChaCha20-Poly1305</span>
+        <CircleCheck className="k3 size-3" />
+        <span className="ml-auto font-medium text-[var(--av-muted)]">
+          {active
+            ? stage === 1
+              ? t("vault.kdf.deriving")
+              : t("vault.kdf.decrypting")
+            : ""}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 function ErrorNote({ children }: { children: ReactNode }) {
@@ -224,30 +191,21 @@ function ErrorNote({ children }: { children: ReactNode }) {
 function StrengthMeter({ password }: { password: string }) {
   const { t } = useI18n();
   const { bits, segments } = scorePassword(password);
-  const filledColors = [
-    "",
-    "bg-red-500",
-    "bg-brass-500",
-    "bg-brand-500",
-    "bg-brand-600",
-  ];
+  const color = STRENGTH_COLORS[segments];
+
   return (
-    <div className="mt-2">
-      <div className="flex gap-1.5">
-        {[0, 1, 2, 3].map((index) => (
-          <div
-            key={index}
-            className={cn(
-              "h-1.5 flex-1 rounded-full transition-colors",
-              index < segments
-                ? filledColors[segments]
-                : "bg-paper-border dark:bg-vault-border",
-            )}
-          />
-        ))}
+    <div>
+      <div className="av-meter" data-s={segments}>
+        <i />
+        <i />
+        <i />
+        <i />
       </div>
-      <div className="mt-1.5 flex items-center justify-between text-[11px] text-paper-muted dark:text-vault-muted">
-        <span>{t(STRENGTH_LABEL_KEYS[segments])}</span>
+      <div
+        className="av-meter-row"
+        style={{ "--c": color } as React.CSSProperties}
+      >
+        <b>{t(STRENGTH_LABEL_KEYS[segments])}</b>
         <span className="mono-tabular">
           {t("strength.entropy", { bits })}
         </span>
@@ -256,13 +214,17 @@ function StrengthMeter({ password }: { password: string }) {
   );
 }
 
-function PasswordField({
+function PasswordInput({
   id,
   value,
   onChange,
   placeholder,
   autoComplete,
   disabled,
+  shakeKey = 0,
+  inputRef,
+  bad = false,
+  trailing,
 }: {
   id: string;
   value: string;
@@ -270,12 +232,26 @@ function PasswordField({
   placeholder: string;
   autoComplete: string;
   disabled?: boolean;
+  shakeKey?: number;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+  bad?: boolean;
+  trailing?: ReactNode;
 }) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
+
   return (
-    <div className="relative">
+    <div
+      key={shakeKey > 0 ? `shake-${shakeKey}` : "steady"}
+      className={cn(
+        "av-input",
+        bad && "bad",
+        shakeKey > 0 && "av-shake",
+      )}
+    >
+      <LockKeyhole className="av-in-ico size-[15px]" aria-hidden="true" />
       <input
+        ref={inputRef}
         id={id}
         type={visible ? "text" : "password"}
         value={value}
@@ -283,8 +259,8 @@ function PasswordField({
         placeholder={placeholder}
         autoComplete={autoComplete}
         disabled={disabled}
-        className={cn(INPUT_CLASS, "mono-tabular pr-11")}
       />
+      {trailing}
       <button
         type="button"
         onClick={() => setVisible((current) => !current)}
@@ -293,82 +269,328 @@ function PasswordField({
             ? t("vault.unlock.hidePasswordAria")
             : t("vault.unlock.showPasswordAria")
         }
-        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-paper-muted transition-colors hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
+        className="av-icon-btn -mr-1.5 size-7"
       >
-        {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        {visible ? (
+          <EyeOff className="size-[15px]" />
+        ) : (
+          <Eye className="size-[15px]" />
+        )}
       </button>
     </div>
   );
 }
 
-function AuthView() {
+function formatClock(totalSeconds: number): string {
+  const safe = Math.max(0, totalSeconds);
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function PinUnlockView() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<"unlock" | "create">("unlock");
+  const { fileName, unlockWithPin, lockVault } = useVault();
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [shakeKey, setShakeKey] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const submit = async () => {
+    if (pin.length < 4 || busy) {
+      if (pin.length < 4) {
+        setShakeKey((k) => k + 1);
+        inputRef.current?.focus();
+      }
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const ok = await unlockWithPin(pin);
+      if (!ok) {
+        setError(t("vault.pin.wrong"));
+        setPin("");
+        setShakeKey((k) => k + 1);
+        inputRef.current?.focus();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper-bg text-paper-ink dark:bg-vault-bg dark:text-vault-ink">
-      <header className="border-b border-paper-border bg-paper-bg/80 backdrop-blur dark:border-vault-border dark:bg-vault-bg/80">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" aria-label={t("brand.homeAria")}>
-            <BrandWordmark />
-          </Link>
-          <div className="flex items-center gap-2">
-            <LanguageToggle />
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
+    <div className={cn("av-uv", busy && "busy")}>
+      <a className="av-skip" href="#main">
+        {t("common.skipToContent")}
+      </a>
+      <div className="av-uv-bg" aria-hidden="true">
+        <div className="grid" />
+        <div className="glow" />
+      </div>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-        <div className="w-full max-w-md">
-          <div className="mb-6 flex flex-col items-center text-center">
-            <Logo className="size-12 rounded-2xl shadow-sm" />
-            <h1 className="mt-4 text-xl font-bold tracking-tight">
-              {t("vault.welcomeTitle")}
-            </h1>
-            <p className="mt-1 text-xs text-paper-muted dark:text-vault-muted">
-              {t("vault.welcomeSubtitle")}
-            </p>
-          </div>
+      <AuthShellHeader />
 
-          <div className="overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-sm dark:border-vault-border dark:bg-vault-card">
-            <div className="grid grid-cols-2 gap-1 border-b border-paper-border bg-paper-rail/60 p-1 dark:border-vault-border dark:bg-vault-rail">
-              {(
-                [
-                  ["unlock", t("vault.tabUnlock")],
-                  ["create", t("vault.tabCreate")],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setTab(value)}
-                  className={cn(
-                    "rounded-xl border px-3 py-2 text-xs font-semibold transition-all",
-                    tab === value
-                      ? "border-paper-border/80 bg-paper-card text-paper-ink shadow-xs dark:border-vault-border dark:bg-vault-card dark:text-vault-ink"
-                      : "border-transparent text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
+      <main id="main" className="av-uv-main justify-center">
+        <OrbitingLogoTile />
+        <h1 className="av-uv-title">{t("vault.pin.title")}</h1>
+        <p className="av-uv-sub">
+          {t("vault.pin.subtitle", {
+            file: fileName ?? t("vault.pin.defaultFile"),
+          })}
+        </p>
+
+        <div className="av-uv-card max-w-[400px]">
+          <form
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault();
+              void submit();
+            }}
+            className="av-uv-panel"
+          >
+            <div className="av-field">
+              <label htmlFor="pin-unlock-input" className="av-label">
+                {t("vault.pin.label")}
+              </label>
+              <div
+                key={shakeKey > 0 ? `pin-shake-${shakeKey}` : "pin-steady"}
+                className={cn(
+                  "av-input mono",
+                  shakeKey > 0 && "av-shake",
+                )}
+              >
+                <LockKeyhole className="av-in-ico size-[15px]" />
+                <input
+                  id="pin-unlock-input"
+                  ref={inputRef}
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={pin}
+                  onChange={(event) =>
+                    setPin(event.target.value.replace(/\D/g, "").slice(0, 8))
+                  }
+                  placeholder="••••"
+                  aria-label={t("vault.pin.aria")}
+                  className="text-center text-lg tracking-[0.5em]"
+                />
+              </div>
             </div>
 
-            <div className="p-5">
-              {tab === "unlock" ? <UnlockForm /> : <CreateForm />}
-            </div>
-          </div>
+            {error ? <ErrorNote>{error}</ErrorNote> : null}
 
-          <p className="mt-6 text-center text-[11px] text-paper-muted dark:text-vault-muted">
-            <Link
-              className="font-medium text-brand-700 hover:underline dark:text-brand-500"
-              to="/"
+            <button
+              type="submit"
+              disabled={pin.length < 4 || busy}
+              className={cn(
+                "av-btn av-btn-primary av-btn-lg av-btn-block av-go",
+                busy && "busy",
+              )}
             >
-              {t("vault.backToLanding")}
-            </Link>
-          </p>
+              <span className="go-a" aria-hidden={busy}>
+                <LockKeyhole className="size-4" />
+                <span>{t("vault.pin.unlockBtn")}</span>
+              </span>
+              <span className="go-b" aria-hidden={!busy}>
+                <Loader2 className="size-4 animate-spin" />
+                <span>{t("vault.unlock.submitting")}</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={lockVault}
+              className="av-btn av-btn-ghost av-btn-sm av-btn-block"
+            >
+              {t("vault.pin.forgetBtn")}
+            </button>
+
+            <div className="av-uv-foot center">
+              <span>
+                <ShieldCheck className="size-3.5" />
+                <span>{t("vault.pin.sessionNote")}</span>
+              </span>
+            </div>
+          </form>
         </div>
+      </main>
+    </div>
+  );
+}
+
+function AuthView() {
+  const { t, language } = useI18n();
+  const { busy } = useVault();
+  const [tab, setTab] = useState<"unlock" | "create">("unlock");
+  const [dragging, setDragging] = useState(false);
+  const [droppedFile, setDroppedFile] = useState<File | null>(null);
+  const dragDepthRef = useRef(0);
+
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const tabBtnRefs = useRef<Record<"unlock" | "create", HTMLButtonElement | null>>({
+    unlock: null,
+    create: null,
+  });
+  const [thumb, setThumb] = useState({ left: 0, width: 0 });
+
+  const syncTabThumb = useCallback(() => {
+    const activeBtn = tabBtnRefs.current[tab];
+    if (!activeBtn || activeBtn.offsetWidth === 0) return;
+    setThumb({
+      left: activeBtn.offsetLeft,
+      width: activeBtn.offsetWidth,
+    });
+  }, [tab, language]);
+
+  useLayoutEffect(() => {
+    syncTabThumb();
+  }, [syncTabThumb]);
+
+  useEffect(() => {
+    window.addEventListener("resize", syncTabThumb);
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) syncTabThumb();
+    });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", syncTabThumb);
+    };
+  }, [syncTabThumb]);
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tab === "unlock" ? "create" : "unlock";
+    setTab(next);
+    tabBtnRefs.current[next]?.focus();
+  };
+
+  const onDragEnter = (event: DragEvent<HTMLDivElement>) => {
+    if (tab !== "unlock") return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setDragging(true);
+  };
+
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (tab !== "unlock") return;
+    event.preventDefault();
+  };
+
+  const onDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (tab !== "unlock") return;
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragging(false);
+  };
+
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (tab !== "unlock") return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) setDroppedFile(file);
+  };
+
+  return (
+    <div
+      className={cn("av-uv", busy && "busy")}
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      <a className="av-skip" href="#main">
+        {t("common.skipToContent")}
+      </a>
+      <div className="av-uv-bg" aria-hidden="true">
+        <div className="grid" />
+        <div className="glow" />
+      </div>
+
+      <AuthShellHeader />
+
+      <main id="main" className="av-uv-main">
+        <OrbitingLogoTile />
+        <h1 className="av-uv-title">{t("vault.welcomeTitle")}</h1>
+        <p className="av-uv-sub">{t("vault.welcomeSubtitle")}</p>
+
+        <div className="av-uv-card">
+          <div className="av-uv-tabs">
+            <div
+              ref={tabsRef}
+              role="tablist"
+              onKeyDown={handleTabKeyDown}
+              className="av-seg av-full"
+            >
+              <span
+                aria-hidden="true"
+                className="av-seg-thumb"
+                style={{
+                  width: thumb.width > 0 ? `${thumb.width}px` : undefined,
+                  transform: `translateX(${thumb.left}px)`,
+                }}
+              />
+              <button
+                ref={(el) => {
+                  tabBtnRefs.current.unlock = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={tab === "unlock"}
+                onClick={() => setTab("unlock")}
+              >
+                <FolderOpen className="size-[15px]" />
+                <span>{t("vault.tabUnlock")}</span>
+              </button>
+              <button
+                ref={(el) => {
+                  tabBtnRefs.current.create = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={tab === "create"}
+                onClick={() => setTab("create")}
+              >
+                <Plus className="size-[15px]" />
+                <span>{t("vault.tabCreate")}</span>
+              </button>
+            </div>
+          </div>
+
+          {tab === "unlock" ? (
+            <div
+              key="panel-unlock"
+              className="av-uv-panel enter"
+              style={{ "--dx": "-16px" } as React.CSSProperties}
+            >
+              <UnlockForm
+                dragging={dragging}
+                droppedFile={droppedFile}
+                onDroppedConsumed={() => setDroppedFile(null)}
+              />
+            </div>
+          ) : (
+            <div
+              key="panel-create"
+              className="av-uv-panel enter"
+              style={{ "--dx": "16px" } as React.CSSProperties}
+            >
+              <CreateForm />
+            </div>
+          )}
+        </div>
+
+        <Link className="av-back" to="/">
+          {t("vault.backToLanding")}
+        </Link>
       </main>
     </div>
   );
@@ -423,7 +645,6 @@ function CreateForm() {
     try {
       const target = await chooseSaveTarget(suggestedName);
       if (!target) {
-        // User cancelled the save dialog.
         return;
       }
       await createNewVault({
@@ -446,44 +667,44 @@ function CreateForm() {
   };
 
   const isWorking = busy || creating;
+  const confirmMatches = confirm.length > 0 && password === confirm;
+  const confirmMismatch =
+    confirm.length >= password.length && confirm.length > 0 && !confirmMatches;
+  const canSubmit =
+    !isWorking &&
+    password.length >= MIN_MASTER_PASSWORD_LENGTH &&
+    password.trim().length > 0 &&
+    confirmMatches &&
+    acknowledged;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <label
-          htmlFor="create-name"
-          className="mb-1.5 block text-xs font-semibold"
-        >
-          {t("vault.create.fileNameLabel")}
+    <form onSubmit={handleSubmit} className="grid gap-3.5" noValidate>
+      <div className="av-field">
+        <label htmlFor="create-name" className="av-label">
+          <span>{t("vault.create.fileNameLabel")}</span>
         </label>
-        <div className="relative">
+        <div className="av-input mono">
+          <FileLock2 className="av-in-ico size-[15px]" aria-hidden="true" />
           <input
             id="create-name"
             type="text"
             value={fileName}
             onChange={(event) => setFileName(event.target.value)}
             placeholder={t("vault.create.fileNamePlaceholder")}
-            className={cn(INPUT_CLASS, "mono-tabular pr-14")}
           />
-          <span className="mono-tabular pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-paper-muted dark:text-vault-muted">
-            .vault
-          </span>
+          <span className="av-suffix">.vault</span>
         </div>
-        <p className="mt-1 text-[11px] text-paper-muted dark:text-vault-muted">
-          {t("vault.create.fileNameHint")}
-        </p>
+        <span className="av-hint">{t("vault.create.fileNameHint")}</span>
       </div>
 
-      <div>
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <label htmlFor="create-password" className="text-xs font-semibold">
-            {t("vault.create.passwordLabel")}
-          </label>
-          <span className="text-[10px] text-paper-muted dark:text-vault-muted">
+      <div className="av-field">
+        <label htmlFor="create-password" className="av-label">
+          <span>{t("vault.create.passwordLabel")}</span>
+          <small>
             {t("vault.create.minChars", { min: MIN_MASTER_PASSWORD_LENGTH })}
-          </span>
-        </div>
-        <PasswordField
+          </small>
+        </label>
+        <PasswordInput
           id="create-password"
           value={password}
           onChange={setPassword}
@@ -494,74 +715,97 @@ function CreateForm() {
         <StrengthMeter password={password} />
       </div>
 
-      <div>
-        <label htmlFor="create-confirm" className="mb-1.5 block text-xs font-semibold">
-          {t("vault.create.confirmLabel")}
+      <div className="av-field">
+        <label htmlFor="create-confirm" className="av-label">
+          <span>{t("vault.create.confirmLabel")}</span>
         </label>
-        <PasswordField
+        <PasswordInput
           id="create-confirm"
           value={confirm}
           onChange={setConfirm}
           placeholder={t("vault.create.confirmPlaceholder")}
           autoComplete="new-password"
           disabled={isWorking}
+          bad={confirmMismatch}
+          trailing={
+            <span className={cn("av-match", confirmMatches && "ok")}>
+              <CircleCheck className="size-[15px]" />
+            </span>
+          }
         />
       </div>
 
-      <div className="rounded-xl border border-brass-500/30 bg-brass-50 px-3.5 py-3 text-xs text-brass-700 dark:bg-brass-700/15 dark:text-brass-400">
-        <p className="flex items-center gap-2 font-semibold">
-          <AlertTriangle className="size-3.5" />
-          {t("vault.create.warningTitle")}
-        </p>
-        <p className="mt-1 leading-relaxed">
-          {t("vault.create.warningBodyBefore")}
-          <strong>{t("vault.create.warningBold")}</strong>
-          {t("vault.create.warningBodyAfter")}
-        </p>
-        <label className="mt-2.5 flex items-start gap-2 font-medium">
-          <input
-            type="checkbox"
-            checked={acknowledged}
-            onChange={(event) => setAcknowledged(event.target.checked)}
-            className="mt-0.5 size-3.5 accent-brand-700"
-          />
-          <span>{t("vault.create.acknowledge")}</span>
-        </label>
+      <div className="av-warn">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+        <div>
+          <b>{t("vault.create.warningTitle")}</b>
+          <p>
+            {t("vault.create.warningBodyBefore")}
+            <strong>{t("vault.create.warningBold")}</strong>
+            {t("vault.create.warningBodyAfter")}
+          </p>
+        </div>
       </div>
+
+      <label className="av-check">
+        <input
+          type="checkbox"
+          checked={acknowledged}
+          onChange={(event) => setAcknowledged(event.target.checked)}
+        />
+        <span>{t("vault.create.acknowledge")}</span>
+      </label>
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
-      <Button
+      <button
         type="submit"
-        disabled={isWorking || password.length === 0}
-        className="w-full"
-      >
-        {isWorking ? (
-          <Loader2 className="animate-spin" />
-        ) : (
-          <ShieldCheck />
+        disabled={!canSubmit}
+        className={cn(
+          "av-btn av-btn-primary av-btn-lg av-btn-block av-go",
+          isWorking && "busy",
         )}
-        {isWorking ? t("vault.create.submitting") : t("vault.create.submit")}
-      </Button>
+      >
+        <span className="go-a" aria-hidden={isWorking}>
+          <ShieldCheck className="size-4" />
+          <span>{t("vault.create.submit")}</span>
+        </span>
+        <span className="go-b" aria-hidden={!isWorking}>
+          <Loader2 className="size-4 animate-spin" />
+          <span>{t("vault.create.submitting")}</span>
+        </span>
+      </button>
 
-      <p className="text-center text-[11px] text-paper-muted dark:text-vault-muted">
-        {t("vault.create.cryptoFooter")}
-      </p>
+      <KdfProgress active={isWorking} />
+
+      <div className="av-uv-foot center">
+        <span className="mono-tabular">{t("vault.create.cryptoFooter")}</span>
+      </div>
     </form>
   );
 }
 
-function UnlockForm() {
+function UnlockForm({
+  dragging,
+  droppedFile,
+  onDroppedConsumed,
+}: {
+  dragging: boolean;
+  droppedFile: File | null;
+  onDroppedConsumed: () => void;
+}) {
   const { t, localize } = useI18n();
   const { unlockVault, busy } = useVault();
   const [source, setSource] = useState<SelectedVault | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [shakeKey, setShakeKey] = useState(0);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [opening, setOpening] = useState(false);
   const cooldownRef = useRef(new AttemptCooldown());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const fileInputId = useId();
   const [fsSupported, setFsSupported] = useState(() =>
     supportsFileSystemAccess(),
@@ -602,6 +846,38 @@ function UnlockForm() {
     return () => window.clearInterval(interval);
   }, [cooldownUntil]);
 
+  const loadUploadedFile = useCallback(
+    async (file: File) => {
+      try {
+        const picked = await readUploadedFile(file);
+        // Validate format upfront because the picker accepts generic binary/JSON types for Android/Drive compatibility.
+        parseVault(picked.bytes);
+        setSource(picked);
+        setPassword("");
+        setError(null);
+        setFsFallbackKind(null);
+        window.setTimeout(() => passwordInputRef.current?.focus(), 50);
+      } catch (caught) {
+        setSource(null);
+        setPassword("");
+        setError(
+          caught instanceof VaultFormatError
+            ? t("vault.unlock.invalidVault", {
+                reason: localize(caught.message),
+              })
+            : t("vault.unlock.readFailed"),
+        );
+      }
+    },
+    [localize, t],
+  );
+
+  useEffect(() => {
+    if (!droppedFile) return;
+    void loadUploadedFile(droppedFile);
+    onDroppedConsumed();
+  }, [droppedFile, loadUploadedFile, onDroppedConsumed]);
+
   const switchToFallbackPicker = (kind: "unsupported" | "failed") => {
     setFsSupported(false);
     setFsFallbackKind(kind);
@@ -622,6 +898,7 @@ function UnlockForm() {
       if (result.status === "picked") {
         setSource(result.vault);
         setPassword("");
+        window.setTimeout(() => passwordInputRef.current?.focus(), 50);
       } else if (result.status === "fallback") {
         switchToFallbackPicker("unsupported");
       }
@@ -659,6 +936,7 @@ function UnlockForm() {
       setSource(result.vault);
       setPassword("");
       setRememberedName(result.vault.name);
+      window.setTimeout(() => passwordInputRef.current?.focus(), 50);
     } catch (caught) {
       setRememberedName(null);
       await forgetRememberedVault();
@@ -685,23 +963,7 @@ function UnlockForm() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    try {
-      const picked = await readUploadedFile(file);
-      // Validate format upfront because the picker accepts generic binary/JSON types for Android/Drive compatibility.
-      parseVault(picked.bytes);
-      setSource(picked);
-      setPassword("");
-      setError(null);
-      setFsFallbackKind(null);
-    } catch (caught) {
-      setSource(null);
-      setPassword("");
-      setError(
-        caught instanceof VaultFormatError
-          ? t("vault.unlock.invalidVault", { reason: localize(caught.message) })
-          : t("vault.unlock.readFailed"),
-      );
-    }
+    await loadUploadedFile(file);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -709,6 +971,11 @@ function UnlockForm() {
     setError(null);
     if (!source) {
       setError(t("vault.unlock.selectFirst"));
+      return;
+    }
+    if (password.length === 0) {
+      setShakeKey((k) => k + 1);
+      passwordInputRef.current?.focus();
       return;
     }
     if (cooldownRef.current.remainingMs() > 0) return;
@@ -720,6 +987,7 @@ function UnlockForm() {
     } catch (caught) {
       const delay = cooldownRef.current.registerFailure();
       setCooldownUntil(Date.now() + delay);
+      setShakeKey((k) => k + 1);
       setError(
         caught instanceof VaultAuthError
           ? t("vault.unlock.wrongAuth")
@@ -739,7 +1007,7 @@ function UnlockForm() {
         : null;
 
   return (
-    <form onSubmit={handleSubmit} className="relative space-y-4">
+    <form onSubmit={handleSubmit} className="relative grid gap-3.5" noValidate>
       <input
         ref={fileInputRef}
         id={fileInputId}
@@ -751,71 +1019,73 @@ function UnlockForm() {
       />
 
       {source ? (
-        <div className="rounded-xl border border-paper-border bg-paper-bg/70 p-3.5 dark:border-vault-border dark:bg-vault-bg/60">
-          <div className="flex items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand-500/20 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-500">
-              <FileLock2 className="size-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="mono-tabular truncate text-sm font-semibold">
-                {source.name}
-              </p>
-              <p className="text-[11px] text-paper-muted dark:text-vault-muted">
-                {(source.bytes.length / 1024).toFixed(1)} KB &middot;{" "}
+        <div className="av-picked">
+          <span className="av-tt login">
+            <FileLock2 className="size-[17px]" />
+          </span>
+          <span className="min-w-0 flex-1 grid justify-items-start gap-1">
+            <b className="mono-tabular max-w-full truncate text-[13.5px]">
+              {source.name}
+            </b>
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="av-chip">
                 {source.mode === "fs"
                   ? t("vault.unlock.modeFs")
                   : t("vault.unlock.modeUpload")}
-              </p>
-            </div>
-            {fsSupported ? (
-              <button
-                type="button"
-                onClick={pickFile}
-                className="shrink-0 py-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-500"
-              >
-                {t("vault.unlock.changeFile")}
-              </button>
-            ) : (
-              <label
-                htmlFor={fileInputId}
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setError(null);
-                  setFsFallbackKind(null);
-                }}
-                onKeyDown={handleFallbackLabelKey}
-                className="shrink-0 cursor-pointer py-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-500"
-              >
-                {t("vault.unlock.changeFile")}
-              </label>
-            )}
-          </div>
+              </span>
+              <span className="mono-tabular text-[11px] text-[var(--av-muted)]">
+                {(source.bytes.length / 1024).toFixed(1)} KB
+              </span>
+            </span>
+          </span>
+          {fsSupported ? (
+            <button
+              type="button"
+              onClick={pickFile}
+              className="av-btn av-btn-ghost av-btn-sm shrink-0"
+            >
+              {t("vault.unlock.changeFile")}
+            </button>
+          ) : (
+            <label
+              htmlFor={fileInputId}
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setError(null);
+                setFsFallbackKind(null);
+              }}
+              onKeyDown={handleFallbackLabelKey}
+              className="av-btn av-btn-ghost av-btn-sm shrink-0 cursor-pointer"
+            >
+              {t("vault.unlock.changeFile")}
+            </label>
+          )}
         </div>
       ) : fsSupported ? (
-        <div className="space-y-2.5">
+        <div className="grid gap-2.5">
           {rememberedName ? (
-            <div className="flex items-center gap-2 rounded-xl border border-brand-600/25 bg-brand-600/8 p-1.5 dark:border-brand-400/25 dark:bg-brand-500/10">
+            <div className="av-reopen">
               <button
                 type="button"
                 onClick={reopenLast}
                 disabled={opening || reopening}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-brand-600/10 dark:hover:bg-brand-500/15"
+                className="av-ro-main"
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-700/15 text-brand-700 dark:bg-brand-500/20 dark:text-brand-400">
+                <span className="av-ro-ic">
                   {reopening ? (
-                    <Loader2 className="size-4 animate-spin" />
+                    <Loader2 className="size-[15px] animate-spin" />
                   ) : (
-                    <History className="size-4" />
+                    <History className="size-[15px]" />
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-paper-ink dark:text-vault-ink">
+                  <b className="block truncate text-[13px] text-[var(--av-brand-text)]">
                     {t("vault.unlock.reopenLast", { name: rememberedName })}
-                  </span>
-                  <span className="block truncate text-[11px] text-paper-muted dark:text-vault-muted">
+                  </b>
+                  <small className="block truncate text-[11.5px] text-[var(--av-muted)]">
                     {t("vault.unlock.reopenHint")}
-                  </span>
+                  </small>
                 </span>
               </button>
               <button
@@ -823,9 +1093,9 @@ function UnlockForm() {
                 onClick={clearRemembered}
                 aria-label={t("vault.unlock.forgetLastAria")}
                 title={t("vault.unlock.forgetLastAria")}
-                className="mr-1 rounded-lg p-1.5 text-paper-muted transition-colors hover:bg-paper-surface hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-surface dark:hover:text-vault-ink"
+                className="av-icon-btn shrink-0"
               >
-                <X className="size-3.5" />
+                <X className="size-[15px]" />
               </button>
             </div>
           ) : null}
@@ -834,16 +1104,29 @@ function UnlockForm() {
             type="button"
             onClick={pickFile}
             disabled={opening || reopening}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-paper-border bg-paper-bg/50 px-4 py-6 text-sm font-medium text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:bg-vault-bg/40 dark:text-vault-muted dark:hover:text-vault-ink"
+            className={cn("av-drop w-full", dragging && "drag")}
           >
-            {opening ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <FolderOpen className="size-4" />
-            )}
-            {opening
-              ? t("vault.unlock.waitingFile")
-              : t("vault.unlock.pickFile")}
+            <span className="av-drop-ic" aria-hidden="true">
+              {opening ? (
+                <Loader2 className="size-[22px] animate-spin" />
+              ) : (
+                <>
+                  <FolderOpen className="d1 size-[22px]" />
+                  <Upload className="d2 size-[22px]" />
+                </>
+              )}
+            </span>
+            <span className="av-drop-t">
+              <b className="d1" aria-hidden={dragging}>
+                {opening
+                  ? t("vault.unlock.waitingFile")
+                  : t("vault.unlock.pickFile")}
+              </b>
+              <b className="d2" aria-hidden={!dragging}>
+                {t("vault.unlock.dropHere")}
+              </b>
+              <small>{t("vault.unlock.dropOr")}</small>
+            </span>
           </button>
         </div>
       ) : (
@@ -856,10 +1139,21 @@ function UnlockForm() {
             setFsFallbackKind(null);
           }}
           onKeyDown={handleFallbackLabelKey}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-paper-border bg-paper-bg/50 px-4 py-6 text-sm font-medium text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:bg-vault-bg/40 dark:text-vault-muted dark:hover:text-vault-ink"
+          className={cn("av-drop w-full", dragging && "drag")}
         >
-          <FolderOpen className="size-4" />
-          {t("vault.unlock.pickFile")}
+          <span className="av-drop-ic" aria-hidden="true">
+            <FolderOpen className="d1 size-[22px]" />
+            <Upload className="d2 size-[22px]" />
+          </span>
+          <span className="av-drop-t">
+            <b className="d1" aria-hidden={dragging}>
+              {t("vault.unlock.pickFile")}
+            </b>
+            <b className="d2" aria-hidden={!dragging}>
+              {t("vault.unlock.dropHere")}
+            </b>
+            <small>{t("vault.unlock.dropOr")}</small>
+          </span>
         </label>
       )}
 
@@ -869,17 +1163,19 @@ function UnlockForm() {
         </p>
       ) : null}
 
-      <div>
-        <label htmlFor="unlock-password" className="mb-1.5 block text-xs font-semibold">
-          {t("vault.unlock.passwordLabel")}
+      <div className="av-field">
+        <label htmlFor="unlock-password" className="av-label">
+          <span>{t("vault.unlock.passwordLabel")}</span>
         </label>
-        <PasswordField
+        <PasswordInput
           id="unlock-password"
+          inputRef={passwordInputRef}
           value={password}
           onChange={setPassword}
           placeholder={t("vault.unlock.passwordPlaceholder")}
           autoComplete="current-password"
           disabled={locked}
+          shakeKey={shakeKey}
         />
       </div>
 
@@ -888,28 +1184,43 @@ function UnlockForm() {
       {locked ? (
         <div className="flex items-center justify-center gap-2 rounded-xl border border-brass-500/30 bg-brass-50 px-3 py-2.5 text-xs font-medium text-brass-700 dark:bg-brass-700/15 dark:text-brass-400">
           <Clock className="size-3.5" />
-          {t("vault.unlock.cooldown", { clock: formatClock(cooldownSeconds) })}
+          <span>
+            {t("vault.unlock.cooldown", { clock: formatClock(cooldownSeconds) })}
+          </span>
         </div>
       ) : null}
 
-      <Button
+      <button
         type="submit"
-        disabled={busy || locked || !source || password.length === 0}
-        className="w-full"
+        disabled={busy || locked}
+        className={cn(
+          "av-btn av-btn-primary av-btn-lg av-btn-block av-go",
+          busy && "busy",
+        )}
       >
-        {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}
-        {busy ? t("vault.unlock.submitting") : t("vault.unlock.submit")}
-      </Button>
+        <span className="go-a" aria-hidden={busy}>
+          <KeyRound className="size-4" />
+          <span>{t("vault.unlock.submit")}</span>
+        </span>
+        <span className="go-b" aria-hidden={!busy}>
+          <Loader2 className="size-4 animate-spin" />
+          <span>{t("vault.unlock.submitting")}</span>
+        </span>
+      </button>
 
-      <div className="flex items-center justify-between border-t border-paper-border pt-3 text-[11px] text-paper-muted dark:border-vault-border dark:text-vault-muted">
-        <span className="inline-flex items-center gap-1.5">
+      <KdfProgress active={busy} />
+
+      <div className="av-uv-foot">
+        <span>
           {fsSupported ? (
             <>
-              <HardDrive className="size-3.5" /> {t("vault.unlock.footerFs")}
+              <HardDrive className="size-3" />
+              <span>{t("vault.unlock.footerFs")}</span>
             </>
           ) : (
             <>
-              <Upload className="size-3.5" /> {t("vault.unlock.footerUpload")}
+              <Upload className="size-3" />
+              <span>{t("vault.unlock.footerUpload")}</span>
             </>
           )}
         </span>

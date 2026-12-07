@@ -11,6 +11,7 @@ export const id = {
   "common.save": "Simpan",
   "common.edit": "Edit",
   "common.unknown": "tidak diketahui",
+  "common.skipToContent": "Lewati ke konten",
 
   "language.label": "Bahasa",
   "language.id": "ID",
@@ -148,6 +149,10 @@ export const id = {
   "vault.create.failed": "Gagal membuat vault. Coba lagi.",
 
   "vault.unlock.pickFile": "Pilih file .vault",
+  "vault.unlock.dropHere": "Lepas file .vault di sini",
+  "vault.unlock.dropOr": "atau seret file ke sini",
+  "vault.kdf.deriving": "Menurunkan kunci…",
+  "vault.kdf.decrypting": "Mendekripsi…",
   "vault.unlock.reopenLast": "Buka vault terakhir: {name}",
   "vault.unlock.reopenHint": "Klik untuk meminta ulang izin baca file di perangkat ini.",
   "vault.unlock.reopenDenied":

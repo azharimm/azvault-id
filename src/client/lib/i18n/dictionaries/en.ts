@@ -13,6 +13,7 @@ export const en: Messages = {
   "common.save": "Save",
   "common.edit": "Edit",
   "common.unknown": "unknown",
+  "common.skipToContent": "Skip to content",
 
   "language.label": "Language",
   "language.id": "ID",
@@ -150,6 +151,10 @@ export const en: Messages = {
   "vault.create.failed": "Failed to create vault. Please try again.",
 
   "vault.unlock.pickFile": "Choose .vault file",
+  "vault.unlock.dropHere": "Drop your .vault file here",
+  "vault.unlock.dropOr": "or drag a file here",
+  "vault.kdf.deriving": "Deriving key…",
+  "vault.kdf.decrypting": "Decrypting…",
   "vault.unlock.reopenLast": "Open last vault: {name}",
   "vault.unlock.reopenHint": "Click to re-grant read access on this device.",
   "vault.unlock.reopenDenied":

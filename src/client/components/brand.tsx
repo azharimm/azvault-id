@@ -43,12 +43,14 @@ export function BrandWordmark({
   subtitle?: string;
 }) {
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      <Logo className="size-9 rounded-xl shadow-sm" />
+    <div className={cn("av-brand", className)}>
+      <Logo className="av-logo" />
       <div className="leading-tight">
-        <span className="text-lg font-bold tracking-tight">AzVault</span>
+        <span>AzVault</span>
         {subtitle ? (
-          <p className="text-[11px] text-muted-foreground">{subtitle}</p>
+          <p className="text-[11px] font-normal text-muted-foreground">
+            {subtitle}
+          </p>
         ) : null}
       </div>
     </div>

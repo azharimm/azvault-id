@@ -1,250 +1,252 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  Check,
-  Fingerprint,
-  HardDrive,
-  KeyRound,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Timer,
-  Upload,
-} from "lucide-react";
+import { ArrowRight, Check, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { BrandWordmark, Logo } from "@/components/brand";
 import { GithubMark } from "@/components/icons/github-mark";
+import { FeatureGrid } from "@/components/landing/feature-grid";
+import { HeroDemo } from "@/components/landing/hero-demo";
+import { SecurityShowcase } from "@/components/landing/security-showcase";
+import { useReveal } from "@/components/landing/use-reveal";
 import { LanguageToggle } from "@/components/language-toggle";
 import { REPO_URL, SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
-import { useI18n, type MessageKey } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
   component: LandingPage,
 });
 
-const FEATURES: ReadonlyArray<{
-  icon: typeof HardDrive;
-  titleKey: MessageKey;
-  bodyKey: MessageKey;
-}> = [
-  {
-    icon: HardDrive,
-    titleKey: "landing.feature.localFirst.title",
-    bodyKey: "landing.feature.localFirst.body",
-  },
-  {
-    icon: ShieldCheck,
-    titleKey: "landing.feature.zeroKnowledge.title",
-    bodyKey: "landing.feature.zeroKnowledge.body",
-  },
-  {
-    icon: KeyRound,
-    titleKey: "landing.feature.items.title",
-    bodyKey: "landing.feature.items.body",
-  },
-  {
-    icon: Timer,
-    titleKey: "landing.feature.totp.title",
-    bodyKey: "landing.feature.totp.body",
-  },
-  {
-    icon: RefreshCw,
-    titleKey: "landing.feature.byos.title",
-    bodyKey: "landing.feature.byos.body",
-  },
-  {
-    icon: Upload,
-    titleKey: "landing.feature.importExport.title",
-    bodyKey: "landing.feature.importExport.body",
-  },
-];
+function StaggeredHeroTitle({ text }: { text: string }) {
+  const commaIdx = text.indexOf(",");
+  const words = useMemo(() => {
+    const out: Array<{
+      word: string;
+      punct: string;
+      accent: boolean;
+      index: number;
+    }> = [];
+    let cursor = 0;
+    const parts = text.split(" ");
+    parts.forEach((raw, idx) => {
+      const pos = text.indexOf(raw, cursor);
+      cursor = pos + raw.length;
+      const punctMatch = raw.match(/([,.])$/);
+      const word = punctMatch ? raw.slice(0, -1) : raw;
+      const punct = punctMatch ? punctMatch[1] : "";
+      out.push({
+        word,
+        punct,
+        accent: commaIdx > -1 && pos > commaIdx,
+        index: idx,
+      });
+    });
+    return out;
+  }, [text, commaIdx]);
 
-const SECURITY_POINT_KEYS: ReadonlyArray<MessageKey> = [
-  "landing.securityPoint1",
-  "landing.securityPoint2",
-  "landing.securityPoint3",
-  "landing.securityPoint4",
-];
+  return (
+    <h1 className="av-h1">
+      {words.map(({ word, punct, accent, index }) => (
+        <span key={`${index}-${word}`}>
+          {index > 0 ? " " : ""}
+          <span
+            className={cn("w", accent && "accent")}
+            style={{ "--i": index } as React.CSSProperties}
+          >
+            {word}
+            {punct ? <span className="pn">{punct}</span> : null}
+          </span>
+        </span>
+      ))}
+    </h1>
+  );
+}
 
 function LandingPage() {
   const { t } = useI18n();
+  const [stuck, setStuck] = useState(false);
+  const [navInk, setNavInk] = useState({ left: 0, width: 0, visible: false });
+  const navLinksRef = useRef<HTMLElement>(null);
+
+  const badgeReveal = useReveal<HTMLSpanElement>();
+  const leadReveal = useReveal<HTMLParagraphElement>();
+  const ctasReveal = useReveal<HTMLDivElement>();
+  const footReveal = useReveal<HTMLUListElement>();
+  const ctaCardReveal = useReveal<HTMLDivElement>();
+
+  useEffect(() => {
+    const onScroll = () => setStuck(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const moveNavInk = (target: HTMLAnchorElement) => {
+    setNavInk({
+      left: target.offsetLeft,
+      width: target.offsetWidth,
+      visible: true,
+    });
+  };
+
+  const footnoteItems = t("landing.heroFootnote").split(" · ");
 
   return (
-    <div className="min-h-screen bg-paper-bg text-paper-ink dark:bg-vault-bg dark:text-vault-ink">
-      <header className="sticky top-0 z-40 border-b border-paper-border/80 bg-paper-bg/80 backdrop-blur dark:border-vault-border/80 dark:bg-vault-bg/80">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+    <div className="min-h-screen bg-[var(--av-bg)] text-[var(--av-ink)]">
+      <a className="av-skip" href="#main">
+        {t("common.skipToContent")}
+      </a>
+
+      <header className={cn("av-nav", stuck && "stuck")}>
+        <div className="av-wrap av-nav-in">
           <Link to="/" aria-label={t("brand.homeAria")} className="shrink-0">
             <BrandWordmark />
           </Link>
-          <nav className="hidden items-center gap-6 text-sm font-medium text-paper-muted md:flex dark:text-vault-muted">
-            <a
-              className="transition-colors hover:text-paper-ink dark:hover:text-vault-ink"
-              href="#fitur"
-            >
+
+          <nav
+            ref={navLinksRef}
+            className="av-links"
+            aria-label="Primary"
+            onMouseLeave={() =>
+              setNavInk((curr) => ({ ...curr, visible: false }))
+            }
+          >
+            <a href="#fitur" onMouseEnter={(e) => moveNavInk(e.currentTarget)}>
               {t("landing.navFeatures")}
             </a>
             <a
-              className="transition-colors hover:text-paper-ink dark:hover:text-vault-ink"
               href="#keamanan"
+              onMouseEnter={(e) => moveNavInk(e.currentTarget)}
             >
               {t("landing.navSecurity")}
             </a>
             <a
-              className="transition-colors hover:text-paper-ink dark:hover:text-vault-ink"
               href={REPO_URL}
               target="_blank"
               rel="noreferrer"
+              onMouseEnter={(e) => moveNavInk(e.currentTarget)}
             >
               GitHub
             </a>
+            <span
+              className="av-nav-ink"
+              aria-hidden="true"
+              style={{
+                width: `${navInk.width}px`,
+                transform: `translateX(${navInk.left}px)`,
+                opacity: navInk.visible ? 1 : 0,
+              }}
+            />
           </nav>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+
+          <div className="av-nav-r">
             <LanguageToggle />
             <ThemeToggle />
-            <Button asChild size="sm" className="px-2.5 sm:h-9 sm:px-4">
-              <Link to="/vault">
-                <span>{t("landing.openVault")}</span>
-                <ArrowRight className="hidden sm:inline-block" />
-              </Link>
-            </Button>
+            <Link to="/vault" className="av-btn av-btn-primary av-btn-sm">
+              <span>{t("landing.openVault")}</span>
+              <ArrowRight className="av-i-arrow av-hide-xs size-4" />
+            </Link>
           </div>
         </div>
       </header>
 
-      <main>
+      <main id="main">
         {/* Hero */}
-        <section className="relative overflow-hidden">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(29,78,216,0.16),transparent_70%)]"
-          />
-          <div className="mx-auto flex max-w-4xl flex-col items-center px-4 pt-16 pb-20 text-center sm:px-6 sm:pt-20 sm:pb-24">
-            <span className="inline-flex items-center gap-2 rounded-full border border-brand-700/20 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:border-brand-500/25 dark:bg-brand-900/30 dark:text-brand-500">
-              <Sparkles className="size-3.5" />
-              {t("landing.heroBadge")}
-            </span>
-            <h1 className="mt-6 text-4xl font-bold tracking-tight text-balance sm:text-5xl md:text-6xl">
-              {t("landing.heroTitle")}
-            </h1>
-            <p className="mt-6 max-w-2xl text-base text-paper-muted text-pretty sm:text-lg dark:text-vault-muted">
-              {t("landing.heroSubtitleBefore")}
-              <span className="mono-tabular">.vault</span>
-              {t("landing.heroSubtitleAfter")}
-            </p>
-            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg">
-                <Link to="/vault">
-                  {t("landing.openVault")}
-                  <ArrowRight />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <a href={REPO_URL} target="_blank" rel="noreferrer">
-                  <GithubMark />
-                  {t("landing.viewGithub")}
-                </a>
-              </Button>
-            </div>
-            <p className="mt-5 text-xs text-paper-muted dark:text-vault-muted">
-              {t("landing.heroFootnote")}
-            </p>
+        <section className="av-hero">
+          <div className="av-hero-bg" aria-hidden="true">
+            <div className="grid" />
+            <div className="av-blob av-b1" />
+            <div className="av-blob av-b2" />
           </div>
-        </section>
 
-        {/* Features */}
-        <section id="fitur" className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
-          <div className="max-w-2xl">
-            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              {t("landing.featuresTitle")}
-            </h2>
-            <p className="mt-3 text-paper-muted dark:text-vault-muted">
-              {t("landing.featuresSubtitle")}
-            </p>
-          </div>
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((feature) => (
-              <div
-                key={feature.titleKey}
-                className="rounded-2xl border border-paper-border bg-paper-card p-6 shadow-sm transition-colors dark:border-vault-border dark:bg-vault-card"
+          <div className="av-wrap av-hero-in">
+            <div className="av-hero-copy">
+              <span
+                ref={badgeReveal.ref}
+                className={cn("av-badge av-rv", badgeReveal.visible && "in")}
               >
-                <span className="inline-flex size-10 items-center justify-center rounded-xl border border-brand-700/20 bg-brand-50 text-brand-700 dark:border-brand-500/20 dark:bg-brand-900/30 dark:text-brand-500">
-                  <feature.icon className="size-5" />
-                </span>
-                <h3 className="mt-4 text-base font-semibold">
-                  {t(feature.titleKey)}
-                </h3>
-                <p className="mt-1.5 text-sm text-paper-muted dark:text-vault-muted">
-                  {t(feature.bodyKey)}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Security */}
-        <section
-          id="keamanan"
-          className="border-y border-paper-border bg-paper-rail/60 dark:border-vault-border dark:bg-vault-rail/60"
-        >
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-20 md:grid-cols-2 md:items-center">
-            <div className="min-w-0">
-              <span className="inline-flex items-center gap-2 text-sm font-semibold text-brass-700 dark:text-brass-400">
-                <Fingerprint className="size-4" />
-                {t("landing.securityBadge")}
+                <Sparkles className="size-3" />
+                <span>{t("landing.heroBadge")}</span>
               </span>
-              <h2 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
-                {t("landing.securityTitle")}
-              </h2>
-              <p className="mt-4 text-paper-muted dark:text-vault-muted">
-                {t("landing.securityBodyBefore")}
-                <span className="mono-tabular">.vault</span>
-                {t("landing.securityBodyAfter")}
+
+              <StaggeredHeroTitle text={t("landing.heroTitle")} />
+
+              <p
+                ref={leadReveal.ref}
+                className={cn("av-lead av-rv", leadReveal.visible && "in")}
+                style={{ "--d": "0.15s" } as React.CSSProperties}
+              >
+                {t("landing.heroSubtitleBefore")}
+                <code className="av-vf mono-tabular">.vault</code>
+                {t("landing.heroSubtitleAfter")}
               </p>
-              <ul className="mt-6 space-y-2.5">
-                {SECURITY_POINT_KEYS.map((pointKey) => (
-                  <li key={pointKey} className="flex items-start gap-2.5 text-sm">
-                    <Check className="mt-0.5 size-4 shrink-0 text-brand-700 dark:text-brand-500" />
-                    <span className="mono-tabular min-w-0 break-words text-[13px]">
-                      {t(pointKey)}
-                    </span>
+
+              <div
+                ref={ctasReveal.ref}
+                className={cn("av-ctas av-rv", ctasReveal.visible && "in")}
+                style={{ "--d": "0.25s" } as React.CSSProperties}
+              >
+                <Link to="/vault" className="av-btn av-btn-primary av-btn-lg">
+                  <span>{t("landing.openVault")}</span>
+                  <ArrowRight className="av-i-arrow size-4" />
+                </Link>
+                <a
+                  href={REPO_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="av-btn av-btn-outline av-btn-lg"
+                >
+                  <GithubMark className="size-4" />
+                  <span>{t("landing.viewGithub")}</span>
+                </a>
+              </div>
+
+              <ul
+                ref={footReveal.ref}
+                className={cn("av-foot-pills av-rv", footReveal.visible && "in")}
+                style={{ "--d": "0.35s" } as React.CSSProperties}
+                aria-label={t("landing.heroFootnote")}
+              >
+                {footnoteItems.map((item) => (
+                  <li key={item}>
+                    <Check className="av-fp-ico size-3" aria-hidden="true" />
+                    <span>{item}</span>
                   </li>
                 ))}
               </ul>
             </div>
-            <div className="min-w-0 overflow-hidden rounded-2xl border border-paper-border bg-paper-card p-4 shadow-sm sm:p-6 dark:border-vault-border dark:bg-vault-card">
-              <pre className="mono-tabular overflow-x-auto text-[11px] leading-relaxed text-paper-muted sm:text-[12.5px] dark:text-vault-muted">
-{`{
-  "magic": "AZVAULT1",
-  "kdf": { "alg": "argon2id", "memoryKiB": 65536 },
-  "cipher": "xchacha20-poly1305",
-  "nonce": "\u2026",
-  "ciphertext": "\u2026"
-}`}
-              </pre>
-            </div>
+
+            <HeroDemo />
           </div>
         </section>
 
+        {/* Features */}
+        <FeatureGrid />
+
+        {/* Security */}
+        <SecurityShowcase />
+
         {/* CTA */}
-        <section className="mx-auto max-w-4xl px-4 py-20 text-center sm:px-6 sm:py-24">
-          <Logo className="mx-auto size-12 rounded-2xl shadow-sm" />
-          <h2 className="mt-6 text-3xl font-bold tracking-tight text-balance">
-            {t("landing.ctaTitle")}
-          </h2>
-          <p className="mx-auto mt-4 max-w-xl text-paper-muted dark:text-vault-muted">
-            {t("landing.ctaBodyBefore")}
-            <span className="mono-tabular">.vault</span>
-            {t("landing.ctaBodyAfter")}
-          </p>
-          <div className="mt-8 flex justify-center">
-            <Button asChild size="lg">
-              <Link to="/vault">
-                {t("landing.ctaButton")}
-                <ArrowRight />
-              </Link>
-            </Button>
+        <section className="av-cta av-wrap">
+          <div
+            ref={ctaCardReveal.ref}
+            className={cn("av-cta-card av-rv", ctaCardReveal.visible && "in")}
+          >
+            <div className="av-cta-logo">
+              <i className="av-halo" aria-hidden="true" />
+              <Logo className="relative size-16 rounded-[18px] shadow-[var(--av-glow)]" />
+            </div>
+            <h2 className="av-h2">{t("landing.ctaTitle")}</h2>
+            <p className="av-sub">
+              {t("landing.ctaBodyBefore")}
+              <code className="av-vf mono-tabular">.vault</code>
+              {t("landing.ctaBodyAfter")}
+            </p>
+            <Link to="/vault" className="av-btn av-btn-primary av-btn-lg">
+              <span>{t("landing.ctaButton")}</span>
+              <ArrowRight className="av-i-arrow size-4" />
+            </Link>
           </div>
         </section>
       </main>
