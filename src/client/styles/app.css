@@ -2609,18 +2609,20 @@
       transform 0.35s var(--av-ease),
       opacity 0.25s;
   }
-  .av-go-b {
+  .av-go .go-b {
     position: absolute;
     inset: 0;
     justify-content: center;
     transform: translateY(110%);
     opacity: 0;
+    pointer-events: none;
   }
-  .av-go.busy .av-go-a {
+  .av-go.busy .go-a {
     transform: translateY(-110%);
     opacity: 0;
+    pointer-events: none;
   }
-  .av-go.busy .av-go-b {
+  .av-go.busy .go-b {
     transform: none;
     opacity: 1;
   }
