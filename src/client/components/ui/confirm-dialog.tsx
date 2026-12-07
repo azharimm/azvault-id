@@ -1,7 +1,6 @@
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, Lock } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +32,7 @@ export function ConfirmDialog({
   const { t } = useI18n();
   const resolvedConfirm = confirmLabel ?? t("common.confirm");
   const resolvedCancel = cancelLabel ?? t("common.cancel");
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -45,57 +45,53 @@ export function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-6">
+    <div
+      className="av-modal-wrap"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
       <div
-        className="absolute inset-0 bg-black/55 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div
-        role="dialog"
+        role="alertdialog"
         aria-modal="true"
         aria-label={title}
-        className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-2xl dark:border-vault-border dark:bg-vault-card"
+        className="av-modal sm"
       >
-        <div className="flex items-start gap-3 px-5 pt-4">
+        <div className="av-modal-body av-confirm">
           <span
-            className={cn(
-              "flex size-9 shrink-0 items-center justify-center rounded-xl",
-              destructive
-                ? "bg-red-500/15 text-red-600 dark:text-red-400"
-                : "bg-brass-500/20 text-brass-700 dark:text-brass-400",
+            className={cn("av-tt", destructive ? "api_secret" : "login")}
+            aria-hidden="true"
+          >
+            {destructive ? (
+              <Lock className="size-5" />
+            ) : (
+              <AlertTriangle className="size-5" />
             )}
-          >
-            <AlertTriangle className="size-5" />
           </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-bold">{title}</h2>
-            <div className="mt-1 text-xs leading-relaxed text-paper-muted dark:text-vault-muted">
-              {description}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
-          >
-            <X className="size-4" />
-          </button>
+          <b>{title}</b>
+          <p>{description}</p>
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-5 py-4">
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={busy}>
+        <div className="av-modal-foot">
+          <button
+            type="button"
+            className="av-btn av-btn-ghost av-btn-sm"
+            onClick={onClose}
+            disabled={busy}
+          >
             {resolvedCancel}
-          </Button>
-          <Button
-            variant={destructive ? "destructive" : "default"}
-            size="sm"
+          </button>
+          <button
+            type="button"
+            className={cn(
+              "av-btn av-btn-sm",
+              destructive ? "av-btn-danger" : "av-btn-primary",
+            )}
             onClick={onConfirm}
             disabled={busy}
           >
             {resolvedConfirm}
-          </Button>
+          </button>
         </div>
       </div>
     </div>

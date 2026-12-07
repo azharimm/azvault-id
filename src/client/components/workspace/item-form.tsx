@@ -1,65 +1,61 @@
 import {
+  AtSign,
   Dices,
   Eye,
   EyeOff,
   FileText,
+  Globe,
   KeyRound,
+  LockKeyhole,
+  Pencil,
   Plus,
   Save,
   Server,
   Star,
+  Tag,
+  Timer,
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { GeneratorDialog } from "@/components/workspace/generator-dialog";
-import { Button } from "@/components/ui/button";
 import type {
   ItemType,
   VaultApiSecretItem,
   VaultItem,
 } from "@/lib/crypto/types";
 import { useI18n, type MessageKey } from "@/lib/i18n";
+import { scorePassword } from "@/lib/security/strength";
 import { createEmptyItem, normalizeItem } from "@/lib/vault/items";
 import { cn } from "@/lib/utils";
-
-const INPUT_CLASS =
-  "w-full rounded-lg border border-paper-border bg-paper-card px-2.5 py-2 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600/25 dark:border-vault-border dark:bg-vault-bg dark:focus:border-brand-500";
 
 const TYPE_OPTIONS: Array<{
   value: ItemType;
   labelKey: MessageKey;
   icon: typeof KeyRound;
 }> = [
-  { value: "login", labelKey: "itemType.loginShort", icon: KeyRound },
-  { value: "api_secret", labelKey: "itemType.apiSecretShort", icon: Server },
-  { value: "secure_note", labelKey: "itemType.noteShort", icon: FileText },
+  { value: "login", labelKey: "itemType.login", icon: KeyRound },
+  { value: "api_secret", labelKey: "itemType.api_secret", icon: Server },
+  { value: "secure_note", labelKey: "itemType.secure_note", icon: FileText },
 ];
 
-function Field({
-  label,
-  children,
-  hint,
-}: {
+const ENV_OPTIONS: ReadonlyArray<{
+  value: NonNullable<VaultApiSecretItem["environment"]>;
   label: string;
-  children: ReactNode;
-  hint?: string;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-        {label}
-      </span>
-      {children}
-      {hint ? (
-        <span className="mt-1 block text-[10px] text-paper-muted dark:text-vault-muted">
-          {hint}
-        </span>
-      ) : null}
-    </label>
-  );
-}
+}> = [
+  { value: "prod", label: "PROD" },
+  { value: "staging", label: "STAGING" },
+  { value: "dev", label: "DEV" },
+];
 
 export function ItemForm({
   mode,
@@ -82,21 +78,29 @@ export function ItemForm({
     (initial?.tags ?? []).join(", "),
   );
   const [error, setError] = useState<string | null>(null);
+  const [shakeGen, setShakeGen] = useState(0);
   const [genOpen, setGenOpen] = useState(false);
+  const [pwVisible, setPwVisible] = useState(false);
   const [revealedPairs, setRevealedPairs] = useState<Record<number, boolean>>(
     {},
   );
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+    window.setTimeout(() => titleInputRef.current?.focus(), 40);
+  }, []);
+
+  useEffect(() => {
+    if (genOpen) return;
+    const onKeyDown = (event: KeyboardEvent | globalThis.KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, genOpen]);
 
   const switchType = (type: ItemType) => {
-    if (item.type === type) return;
+    if (mode === "edit" || item.type === type) return;
     const next = createEmptyItem(type);
     setItem({
       ...next,
@@ -107,14 +111,27 @@ export function ItemForm({
     });
   };
 
+  const handleTypeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (mode === "edit") return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const types: ItemType[] = ["login", "api_secret", "secure_note"];
+    const idx = types.indexOf(item.type);
+    const nextIdx = (idx + (event.key === "ArrowRight" ? 1 : 2)) % 3;
+    switchType(types[nextIdx]);
+  };
+
   const updateCommon = (patch: Partial<VaultItem>) => {
     setItem((current) => ({ ...current, ...patch }) as VaultItem);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = (event?: FormEvent) => {
+    event?.preventDefault();
     const title = item.title.trim();
     if (!title) {
       setError(t("itemForm.titleRequired"));
+      setShakeGen((g) => g + 1);
+      titleInputRef.current?.focus();
       return;
     }
     const tags = tagsInput
@@ -133,260 +150,310 @@ export function ItemForm({
     [tagsInput],
   );
 
-  const itemTypeLabel =
-    item.type === "login"
-      ? t("itemType.login")
-      : item.type === "api_secret"
-        ? t("itemType.api_secret")
-        : t("itemType.secure_note");
+  const pwStrength =
+    item.type === "login" ? scorePassword(item.password).segments : 0;
+
+  const ActiveTypeIcon =
+    TYPE_OPTIONS.find((opt) => opt.value === item.type)?.icon ?? KeyRound;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6">
-      <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <div
+      className="av-modal-wrap"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !genOpen) onClose();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={mode === "create" ? t("itemForm.newAria") : t("itemForm.editAria")}
-        className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-xl dark:border-vault-border dark:bg-vault-card"
+        className="av-modal form"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-paper-border px-4 py-3 dark:border-vault-border">
-          <h2 className="text-sm font-bold">
+        <div className="av-modal-head">
+          <span className={cn("av-tt", item.type)} aria-hidden="true">
+            {mode === "edit" ? (
+              <Pencil className="size-[17px]" />
+            ) : (
+              <ActiveTypeIcon className="size-[17px]" />
+            )}
+          </span>
+          <h2>
             {mode === "create" ? t("itemForm.newTitle") : t("itemForm.editTitle")}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t("common.close")}
-            className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
+            className="av-icon-btn"
           >
-            <X className="size-4" />
+            <X className="size-[18px]" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-          {mode === "create" ? (
-            <div className="grid grid-cols-3 gap-1.5">
-              {TYPE_OPTIONS.map(({ value, labelKey, icon: Icon }) => (
+        <form
+          id="av-item-form"
+          className="av-modal-body"
+          onSubmit={handleSubmit}
+          noValidate
+        >
+          <div
+            className="av-types"
+            role="radiogroup"
+            onKeyDown={handleTypeKeyDown}
+          >
+            {TYPE_OPTIONS.map(({ value, labelKey, icon: Icon }) => {
+              const checked = item.type === value;
+              return (
                 <button
                   key={value}
                   type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  disabled={mode === "edit" && !checked}
                   onClick={() => switchType(value)}
-                  className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors",
-                    item.type === value
-                      ? "border-brand-600/50 bg-brand-50 text-brand-800 dark:bg-brand-900/30 dark:text-brand-400"
-                      : "border-paper-border text-paper-muted hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink",
-                  )}
                 >
-                  <Icon className="size-3.5" />
-                  {t(labelKey)}
+                  <span className={cn("av-tt", value)} aria-hidden="true">
+                    <Icon className="size-[15px]" />
+                  </span>
+                  <b>{t(labelKey)}</b>
                 </button>
-              ))}
-            </div>
-          ) : (
-            <p className="text-[11px] text-paper-muted dark:text-vault-muted">
-              {t("itemForm.typeLabel", { type: itemTypeLabel })}
-            </p>
-          )}
+              );
+            })}
+          </div>
 
-          <Field label={t("itemForm.titleLabel")}>
-            <input
-              type="text"
-              value={item.title}
-              onChange={(event) => updateCommon({ title: event.target.value })}
-              placeholder={t("itemForm.titlePlaceholder")}
-              className={INPUT_CLASS}
-              autoFocus
-            />
-          </Field>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label={t("itemForm.tagsLabel")} hint={t("itemForm.tagsHint")}>
+          <div className="av-field">
+            <label className="av-label" htmlFor="av-item-title">
+              <span>{t("itemForm.titleLabel")}</span>
+            </label>
+            <div
+              key={shakeGen}
+              className={cn(
+                "av-input",
+                error && "bad",
+                shakeGen > 0 && "av-shake",
+              )}
+            >
               <input
+                ref={titleInputRef}
+                id="av-item-title"
                 type="text"
-                value={tagsInput}
-                onChange={(event) => setTagsInput(event.target.value)}
-                placeholder={t("itemForm.tagsPlaceholder")}
-                className={INPUT_CLASS}
+                value={item.title}
+                onChange={(event) => {
+                  updateCommon({ title: event.target.value });
+                  if (error) setError(null);
+                }}
+                placeholder={t("itemForm.titlePlaceholder")}
               />
-            </Field>
-            <div className="flex flex-col">
-              {/* Invisible label keeps the control aligned with the Tag input,
-                  whose visible hint below would otherwise push it out of line. */}
-              <span
-                aria-hidden="true"
-                className="mb-1 block select-none text-[11px] font-semibold text-transparent"
-              >
-                {t("itemForm.favorite")}
-              </span>
-              <label className="flex min-h-[38px] w-full cursor-pointer items-center gap-2 rounded-lg border border-paper-border px-2.5 py-2 text-sm dark:border-vault-border">
-                <input
-                  type="checkbox"
-                  checked={item.favorite}
-                  onChange={(event) =>
-                    updateCommon({ favorite: event.target.checked })
-                  }
-                  className="size-3.5 accent-brand-700"
-                />
-                <Star className="size-3.5 text-brass-500" />
-                {t("itemForm.favorite")}
-              </label>
             </div>
+            {error ? (
+              <span className="av-err" role="alert">
+                {error}
+              </span>
+            ) : null}
           </div>
 
           {item.type === "login" ? (
-            <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label={t("itemForm.usernameLabel")}>
-                  <input
-                    type="text"
-                    value={item.username ?? ""}
-                    onChange={(event) =>
-                      setItem({ ...item, username: event.target.value })
-                    }
-                    placeholder="user@example.com"
-                    className={cn(INPUT_CLASS, "mono-tabular")}
-                    autoComplete="off"
-                  />
-                </Field>
-                <Field label={t("itemForm.urlLabel")}>
-                  <input
-                    type="text"
-                    value={item.url ?? ""}
-                    onChange={(event) =>
-                      setItem({ ...item, url: event.target.value })
-                    }
-                    placeholder="github.com"
-                    className={cn(INPUT_CLASS, "mono-tabular")}
-                    autoComplete="off"
-                  />
-                </Field>
+            <div key="sec-login" className="av-fsec enter">
+              <div className="av-g2">
+                <div className="av-field">
+                  <label className="av-label" htmlFor="av-f-user">
+                    <span>{t("itemForm.usernameLabel")}</span>
+                  </label>
+                  <div className="av-input">
+                    <AtSign
+                      className="av-in-ico size-[15px]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="av-f-user"
+                      type="text"
+                      value={item.username ?? ""}
+                      onChange={(event) =>
+                        setItem({ ...item, username: event.target.value })
+                      }
+                      placeholder="demo@example.com"
+                      autoComplete="off"
+                    />
+                  </div>
+                </div>
+
+                <div className="av-field">
+                  <label className="av-label" htmlFor="av-f-url">
+                    <span>{t("itemForm.urlLabel")}</span>
+                  </label>
+                  <div className="av-input">
+                    <Globe
+                      className="av-in-ico size-[15px]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="av-f-url"
+                      type="text"
+                      value={item.url ?? ""}
+                      onChange={(event) =>
+                        setItem({ ...item, url: event.target.value })
+                      }
+                      placeholder="example.com"
+                      autoComplete="off"
+                    />
+                  </div>
+                </div>
               </div>
-              <Field label={t("itemForm.passwordLabel")}>
-                <div className="flex items-center gap-1.5">
+
+              <div className="av-field">
+                <label className="av-label" htmlFor="av-f-pw">
+                  <span>{t("itemForm.passwordLabel")}</span>
+                </label>
+                <div className="av-input mono">
+                  <LockKeyhole
+                    className="av-in-ico size-[15px]"
+                    aria-hidden="true"
+                  />
                   <input
-                    type="text"
+                    id="av-f-pw"
+                    type={pwVisible ? "text" : "password"}
                     value={item.password}
                     onChange={(event) =>
                       setItem({ ...item, password: event.target.value })
                     }
                     placeholder={t("itemForm.passwordPlaceholder")}
-                    className={cn(INPUT_CLASS, "mono-tabular flex-1")}
                     autoComplete="new-password"
                     spellCheck={false}
                   />
                   <button
                     type="button"
+                    onClick={() => setPwVisible((v) => !v)}
+                    aria-label={pwVisible ? t("common.hide") : t("common.show")}
+                    className="av-icon-btn shrink-0"
+                  >
+                    {pwVisible ? (
+                      <EyeOff className="size-[15px]" aria-hidden="true" />
+                    ) : (
+                      <Eye className="size-[15px]" aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setGenOpen(true)}
                     aria-label={t("itemForm.generatePassword")}
-                    title={t("itemForm.generatePassword")}
-                    className="shrink-0 rounded-lg border border-paper-border p-2 text-paper-muted transition-colors hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink"
+                    className="av-btn av-btn-outline av-btn-sm -mr-1.5 h-7 shrink-0 text-xs"
                   >
-                    <Dices className="size-4" />
+                    <Dices className="size-3.5" aria-hidden="true" />
+                    <span className="av-hide-s">
+                      {t("itemForm.generatePassword")}
+                    </span>
                   </button>
                 </div>
-              </Field>
-              <Field
-                label={t("itemForm.totpLabel")}
-                hint={t("itemForm.totpHint")}
-              >
-                <input
-                  type="text"
-                  value={item.totpSecret ?? ""}
-                  onChange={(event) =>
-                    setItem({ ...item, totpSecret: event.target.value })
-                  }
-                  placeholder="JBSWY3DPEHPK3PXP"
-                  className={cn(INPUT_CLASS, "mono-tabular")}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </Field>
-              <Field label={t("itemForm.notesLabel")}>
-                <textarea
-                  value={item.notes ?? ""}
-                  onChange={(event) =>
-                    setItem({ ...item, notes: event.target.value })
-                  }
-                  rows={2}
-                  className={INPUT_CLASS}
-                  placeholder={t("itemForm.notesPlaceholder")}
-                />
-              </Field>
-            </>
+                <div className="av-meter sm" data-s={pwStrength}>
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </div>
+
+              <div className="av-field">
+                <label className="av-label" htmlFor="av-f-totp">
+                  <span>{t("itemForm.totpLabel")}</span>
+                  <small>{t("itemForm.totpHint")}</small>
+                </label>
+                <div className="av-input mono">
+                  <Timer
+                    className="av-in-ico size-[15px]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="av-f-totp"
+                    type="text"
+                    value={item.totpSecret ?? ""}
+                    onChange={(event) =>
+                      setItem({ ...item, totpSecret: event.target.value })
+                    }
+                    placeholder="otpauth://totp/..."
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </div>
+              </div>
+
+              <div className="av-field">
+                <label className="av-label" htmlFor="av-f-notes">
+                  <span>{t("itemForm.notesLabel")}</span>
+                </label>
+                <div className="av-input ta">
+                  <textarea
+                    id="av-f-notes"
+                    rows={2}
+                    value={item.notes ?? ""}
+                    onChange={(event) =>
+                      setItem({ ...item, notes: event.target.value })
+                    }
+                    placeholder={t("itemForm.notesPlaceholder")}
+                  />
+                </div>
+              </div>
+            </div>
           ) : null}
 
           {item.type === "api_secret" ? (
-            <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label={t("itemForm.serviceLabel")}>
-                  <input
-                    type="text"
-                    value={item.service ?? ""}
-                    onChange={(event) =>
-                      setItem({ ...item, service: event.target.value })
-                    }
-                    placeholder={t("itemForm.servicePlaceholder")}
-                    className={INPUT_CLASS}
-                  />
-                </Field>
-                <Field label={t("itemForm.envLabel")}>
-                  <select
+            <div key="sec-api" className="av-fsec enter">
+              <div className="av-g2">
+                <div className="av-field">
+                  <label className="av-label" htmlFor="av-f-svc">
+                    <span>{t("itemForm.serviceLabel")}</span>
+                  </label>
+                  <div className="av-input">
+                    <Server
+                      className="av-in-ico size-[15px]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="av-f-svc"
+                      type="text"
+                      value={item.service ?? ""}
+                      onChange={(event) =>
+                        setItem({ ...item, service: event.target.value })
+                      }
+                      placeholder={t("itemForm.servicePlaceholder")}
+                    />
+                  </div>
+                </div>
+
+                <div className="av-field">
+                  <span className="av-label">{t("itemForm.envLabel")}</span>
+                  <SegmentedControl
+                    fullWidth
+                    className="av-envseg"
+                    ariaLabel={t("itemForm.envLabel")}
                     value={item.environment ?? "prod"}
-                    onChange={(event) =>
-                      setItem({
-                        ...item,
-                        environment: event.target
-                          .value as VaultApiSecretItem["environment"],
-                      })
-                    }
-                    className={INPUT_CLASS}
-                  >
-                    <option value="prod">PROD</option>
-                    <option value="staging">STAGING</option>
-                    <option value="dev">DEV</option>
-                  </select>
-                </Field>
+                    onChange={(env) => setItem({ ...item, environment: env })}
+                    options={ENV_OPTIONS}
+                  />
+                </div>
               </div>
 
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                    {t("itemForm.keyValueLabel")}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setItem({
-                        ...item,
-                        pairs: [...item.pairs, { key: "", value: "" }],
-                      })
-                    }
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-500"
-                  >
-                    <Plus className="size-3" /> {t("itemForm.addRow")}
-                  </button>
-                </div>
-                <div className="space-y-1.5">
+              <div className="av-field">
+                <span className="av-label">{t("itemForm.keyValueLabel")}</span>
+                <div className="av-kv">
                   {item.pairs.map((pair, index) => (
-                    <div key={index} className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={pair.key}
-                        onChange={(event) => {
-                          const pairs = item.pairs.slice();
-                          pairs[index] = { ...pair, key: event.target.value };
-                          setItem({ ...item, pairs });
-                        }}
-                        placeholder={t("itemForm.keyPlaceholder")}
-                        className={cn(INPUT_CLASS, "mono-tabular w-2/5")}
-                        spellCheck={false}
-                      />
-                      <div className="relative min-w-0 flex-1">
+                    <div key={index} className="av-kvr">
+                      <div className="av-input mono">
+                        <input
+                          type="text"
+                          value={pair.key}
+                          onChange={(event) => {
+                            const pairs = item.pairs.slice();
+                            pairs[index] = {
+                              ...pair,
+                              key: event.target.value,
+                            };
+                            setItem({ ...item, pairs });
+                          }}
+                          placeholder={t("itemForm.keyPlaceholder")}
+                          spellCheck={false}
+                        />
+                      </div>
+                      <div className="av-input mono">
                         <input
                           type={revealedPairs[index] ? "text" : "password"}
                           value={pair.value}
@@ -399,7 +466,6 @@ export function ItemForm({
                             setItem({ ...item, pairs });
                           }}
                           placeholder={t("itemForm.valuePlaceholder")}
-                          className={cn(INPUT_CLASS, "mono-tabular w-full pr-9")}
                           spellCheck={false}
                           autoComplete="off"
                         />
@@ -416,17 +482,12 @@ export function ItemForm({
                               ? t("itemForm.hideValueAria")
                               : t("itemForm.showValueAria")
                           }
-                          title={
-                            revealedPairs[index]
-                              ? t("itemForm.hideValueAria")
-                              : t("itemForm.showValueAria")
-                          }
-                          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-paper-muted transition-colors hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
+                          className="av-icon-btn -mr-1.5 size-7 shrink-0"
                         >
                           {revealedPairs[index] ? (
-                            <EyeOff className="size-3.5" />
+                            <EyeOff className="size-[14px]" aria-hidden="true" />
                           ) : (
-                            <Eye className="size-3.5" />
+                            <Eye className="size-[14px]" aria-hidden="true" />
                           )}
                         </button>
                       </div>
@@ -440,83 +501,142 @@ export function ItemForm({
                           });
                         }}
                         aria-label={t("itemForm.removeRowAria")}
-                        className="rounded p-1.5 text-paper-muted hover:text-red-600 dark:text-vault-muted"
+                        className="av-icon-btn hover:!text-[var(--av-danger)]"
                       >
-                        <Trash2 className="size-3.5" />
+                        <Trash2 className="size-[15px]" aria-hidden="true" />
                       </button>
                     </div>
                   ))}
                 </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setItem({
+                      ...item,
+                      pairs: [...item.pairs, { key: "", value: "" }],
+                    })
+                  }
+                  className="av-btn av-btn-ghost av-btn-sm av-addrow"
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  <span>{t("itemForm.addRow")}</span>
+                </button>
               </div>
 
-              <Field label={t("itemForm.notesLabel")}>
-                <textarea
-                  value={item.notes ?? ""}
-                  onChange={(event) =>
-                    setItem({ ...item, notes: event.target.value })
-                  }
-                  rows={2}
-                  className={INPUT_CLASS}
-                />
-              </Field>
-            </>
+              <div className="av-field">
+                <label className="av-label" htmlFor="av-f-api-notes">
+                  <span>{t("itemForm.notesLabel")}</span>
+                </label>
+                <div className="av-input ta">
+                  <textarea
+                    id="av-f-api-notes"
+                    rows={2}
+                    value={item.notes ?? ""}
+                    onChange={(event) =>
+                      setItem({ ...item, notes: event.target.value })
+                    }
+                    placeholder={t("itemForm.notesPlaceholder")}
+                  />
+                </div>
+              </div>
+            </div>
           ) : null}
 
           {item.type === "secure_note" ? (
-            <Field label={t("itemForm.noteContentLabel")}>
-              <textarea
-                value={item.content}
-                onChange={(event) =>
-                  setItem({ ...item, content: event.target.value })
-                }
-                rows={8}
-                className={cn(INPUT_CLASS, "mono-tabular")}
-                placeholder={t("itemForm.noteContentPlaceholder")}
-              />
-            </Field>
+            <div key="sec-note" className="av-fsec enter">
+              <div className="av-field">
+                <label className="av-label" htmlFor="av-f-note">
+                  <span>{t("itemForm.noteContentLabel")}</span>
+                </label>
+                <div className="av-input ta mono">
+                  <textarea
+                    id="av-f-note"
+                    rows={6}
+                    value={item.content}
+                    onChange={(event) =>
+                      setItem({ ...item, content: event.target.value })
+                    }
+                    placeholder={t("itemForm.noteContentPlaceholder")}
+                  />
+                </div>
+              </div>
+            </div>
           ) : null}
 
+          <div className="av-g2 av-tagrow">
+            <div className="av-field">
+              <label className="av-label" htmlFor="av-f-tags">
+                <span>{t("itemForm.tagsLabel")}</span>
+                <small>{t("itemForm.tagsHint")}</small>
+              </label>
+              <div className="av-input">
+                <Tag className="av-in-ico size-[15px]" aria-hidden="true" />
+                <input
+                  id="av-f-tags"
+                  type="text"
+                  value={tagsInput}
+                  onChange={(event) => setTagsInput(event.target.value)}
+                  placeholder={t("itemForm.tagsPlaceholder")}
+                />
+              </div>
+            </div>
+
+            <label className="av-favtoggle">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={item.favorite}
+                onClick={() => updateCommon({ favorite: !item.favorite })}
+                className="av-switch"
+              />
+              <Star className="size-[15px]" aria-hidden="true" />
+              <span>{t("itemForm.favorite")}</span>
+            </label>
+          </div>
+
           {tagsPreview.length > 0 ? (
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {tagsPreview.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full border border-paper-border px-2 py-0.5 text-[10px] text-paper-muted dark:border-vault-border dark:text-vault-muted"
-                >
+                <span key={tag} className="av-tagchip">
                   #{tag}
                 </span>
               ))}
             </div>
           ) : null}
+        </form>
 
-          {error ? (
-            <p className="rounded-lg border border-red-500/30 bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
-              {error}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-paper-border px-4 py-3 dark:border-vault-border">
-          <Button variant="ghost" size="sm" onClick={onClose}>
+        <div className="av-modal-foot">
+          <button
+            type="button"
+            onClick={onClose}
+            className="av-btn av-btn-ghost av-btn-sm"
+          >
             {t("common.cancel")}
-          </Button>
-          <Button size="sm" onClick={handleSubmit}>
-            <Save />
-            {mode === "create"
-              ? t("itemForm.saveItem")
-              : t("itemForm.saveChanges")}
-          </Button>
+          </button>
+          <button
+            type="submit"
+            form="av-item-form"
+            className="av-btn av-btn-primary av-btn-sm"
+          >
+            <Save className="size-4" aria-hidden="true" />
+            <span>
+              {mode === "create"
+                ? t("itemForm.saveItem")
+                : t("itemForm.saveChanges")}
+            </span>
+          </button>
         </div>
       </div>
 
       <GeneratorDialog
         open={genOpen}
         onClose={() => setGenOpen(false)}
-        onUse={(value) =>
+        onUse={(value) => {
           setItem((current) =>
             current.type === "login" ? { ...current, password: value } : current,
-          )
-        }
+          );
+          setPwVisible(true);
+        }}
       />
     </div>
   );

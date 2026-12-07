@@ -8,13 +8,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Check, Copy, Timer, X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 
+import { CountdownRing } from "@/components/ui/countdown-ring";
 import { useI18n } from "@/lib/i18n";
 
 /**
  * Clipboard with an auto-clear countdown. Every copy raises a toast with a
- * progress bar so the user can clear the clipboard immediately.
+ * countdown ring and progress bar so the user can clear the clipboard immediately.
  */
 
 const CLIPBOARD_SECONDS_KEY = "azvault-clipboard-seconds";
@@ -129,7 +130,7 @@ export function ClipboardProvider({ children }: { children: ReactNode }) {
     setRemainingMs(totalMs);
     setJustCopied(label);
     if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
-    copiedTimer.current = window.setTimeout(() => setJustCopied(null), 1400);
+    copiedTimer.current = window.setTimeout(() => setJustCopied(null), 1600);
     return true;
   }, []);
 
@@ -148,7 +149,7 @@ export function ClipboardProvider({ children }: { children: ReactNode }) {
       }
     };
     tick();
-    const interval = window.setInterval(tick, 250);
+    const interval = window.setInterval(tick, 200);
     return () => window.clearInterval(interval);
   }, [toast]);
 
@@ -157,6 +158,8 @@ export function ClipboardProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const remainingSeconds = Math.ceil(remainingMs / 1000);
+  const fraction =
+    toast && toast.totalMs > 0 ? remainingMs / toast.totalMs : 0;
 
   const value = useMemo<ClipboardContextValue>(
     () => ({
@@ -175,48 +178,41 @@ export function ClipboardProvider({ children }: { children: ReactNode }) {
     <ClipboardContext.Provider value={value}>
       {children}
       {toast ? (
-        <div className="fixed bottom-20 right-4 z-[70] w-[calc(100%-2rem)] max-w-sm lg:bottom-4">
-          <div
-            role="status"
-            className="overflow-hidden rounded-xl border border-paper-border bg-paper-card shadow-lg dark:border-vault-border dark:bg-vault-card"
-          >
-            <div className="flex items-start gap-2.5 px-3.5 py-3">
-              <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-500">
-                <Check className="size-3.5" />
+        <div className="av-toasts" role="status" aria-live="polite">
+          <div className="av-toast clip">
+            <CountdownRing
+              fraction={fraction}
+              label={remainingSeconds}
+              urgent={remainingSeconds <= 5}
+            />
+            <div className="av-toast-body">
+              <span className="block truncate">
+                {t("clipboard.copiedToast", { label: toast.label })}
               </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold">
-                  {t("clipboard.copiedToast", { label: toast.label })}
-                </p>
-                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-paper-muted dark:text-vault-muted">
-                  <Timer className="size-3" />
-                  {t("clipboard.clearingIn", { seconds: remainingSeconds })}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={clearNow}
-                className="shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-500 dark:hover:bg-brand-900/30"
-              >
-                {t("clipboard.clearNow")}
-              </button>
-              <button
-                type="button"
-                onClick={dismiss}
-                aria-label={t("clipboard.dismissAria")}
-                className="shrink-0 rounded-md p-1 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-              >
-                <X className="size-3.5" />
-              </button>
+              <small>
+                {t("clipboard.clearingIn", { seconds: remainingSeconds })}
+              </small>
             </div>
-            <div className="h-1 w-full bg-paper-rail dark:bg-vault-rail">
-              <div
-                className="h-full bg-brand-600 transition-[width] duration-200 ease-linear dark:bg-brand-500"
-                style={{
-                  width: `${toast.totalMs > 0 ? (remainingMs / toast.totalMs) * 100 : 0}%`,
-                }}
-              />
-            </div>
+            <button
+              type="button"
+              onClick={clearNow}
+              className="av-toast-clear shrink-0"
+            >
+              {t("clipboard.clearNow")}
+            </button>
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label={t("clipboard.dismissAria")}
+              className="av-icon-btn shrink-0"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+            <span
+              aria-hidden="true"
+              className="av-toast-bar"
+              style={{ width: `${Math.max(0, Math.min(100, fraction * 100))}%` }}
+            />
           </div>
         </div>
       ) : null}

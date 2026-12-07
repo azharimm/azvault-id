@@ -8,17 +8,15 @@ import {
   Pencil,
   Server,
   Star,
-  Terminal,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { CopyMorphButton } from "@/components/ui/copy-morph-button";
 import { SecretText } from "@/components/workspace/secret-text";
 import { TotpCodeView } from "@/components/workspace/totp-code";
-import { Button } from "@/components/ui/button";
 import type { VaultItem } from "@/lib/crypto/types";
 import { useI18n } from "@/lib/i18n";
-import { useClipboard } from "@/lib/vault/clipboard";
 import { ENVIRONMENT_LABEL, toEnvFile } from "@/lib/vault/items";
 import { cn } from "@/lib/utils";
 
@@ -30,82 +28,6 @@ const TYPE_ICON = {
 
 function safeHref(url: string): string {
   return /^https?:\/\//i.test(url) ? url : `https://${url}`;
-}
-
-function DetailSection({
-  label,
-  children,
-  action,
-}: {
-  label: string;
-  children: React.ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <div>
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-vault-muted">
-          {label}
-        </p>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function RevealRow({
-  label,
-  value,
-  revealed,
-  onToggleReveal,
-  ariaLabelTarget,
-}: {
-  label: string;
-  value: string;
-  revealed: boolean;
-  onToggleReveal: () => void;
-  ariaLabelTarget?: string;
-}) {
-  const { t } = useI18n();
-  const { copy } = useClipboard();
-  const targetName = label || ariaLabelTarget || t("itemDetail.valueFallback");
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 dark:border-vault-border dark:bg-vault-bg/50">
-      <div className="min-w-0 flex-1">
-        {label ? (
-          <p className="text-[10px] font-medium text-paper-muted dark:text-vault-muted">
-            {label}
-          </p>
-        ) : null}
-        <SecretText
-          value={value}
-          revealed={revealed}
-          className="text-sm"
-        />
-      </div>
-      <button
-        type="button"
-        onClick={onToggleReveal}
-        aria-label={
-          revealed
-            ? t("itemDetail.hideLabelAria", { label: targetName })
-            : t("itemDetail.showLabelAria", { label: targetName })
-        }
-        className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-      >
-        {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-      </button>
-      <button
-        type="button"
-        onClick={() => void copy(targetName, value)}
-        className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-        aria-label={t("itemDetail.copyLabelAria", { label: targetName })}
-      >
-        <KeyRound className="size-3.5" />
-      </button>
-    </div>
-  );
 }
 
 export function ItemDetail({
@@ -122,17 +44,55 @@ export function ItemDetail({
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
-  const { copy } = useClipboard();
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [revealGen, setRevealGen] = useState<Record<string, number>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [starPop, setStarPop] = useState(false);
+  const deletePopRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     setRevealed({});
+    setRevealGen({});
     setConfirmDelete(false);
+    setStarPop(false);
   }, [item.id]);
 
-  const toggle = (key: string) =>
-    setRevealed((current) => ({ ...current, [key]: !current[key] }));
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        deletePopRef.current &&
+        !deletePopRef.current.contains(event.target as Node)
+      ) {
+        setConfirmDelete(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setConfirmDelete(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [confirmDelete]);
+
+  const toggleReveal = (key: string) => {
+    setRevealed((current) => {
+      const next = !current[key];
+      if (next) {
+        setRevealGen((gens) => ({ ...gens, [key]: (gens[key] ?? 0) + 1 }));
+      }
+      return { ...current, [key]: next };
+    });
+  };
+
+  const handleFavorite = () => {
+    setStarPop(false);
+    requestAnimationFrame(() => setStarPop(true));
+    onToggleFavorite();
+  };
 
   const Icon = TYPE_ICON[item.type];
   const typeLabel =
@@ -142,209 +102,209 @@ export function ItemDetail({
         ? t("itemType.api_secret")
         : t("itemType.secure_note");
 
+  let stagger = 0;
+  const nextStyle = () => ({ "--i": stagger++ }) as React.CSSProperties;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper-bg dark:bg-vault-bg">
-      <div className="flex items-start gap-3 border-b border-paper-border px-4 py-4 dark:border-vault-border">
+    <div key={item.id} className="av-dv">
+      <div className="av-dv-head">
         <button
           type="button"
           onClick={onClose}
           aria-label={t("itemDetail.backAria")}
-          className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink lg:hidden dark:text-vault-muted dark:hover:text-vault-ink"
+          className="av-icon-btn av-back-m"
         >
-          <ArrowLeft className="size-4" />
+          <ArrowLeft className="size-[18px]" aria-hidden="true" />
         </button>
 
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-brand-500/20 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-500">
-          <Icon className="size-5" />
+        <span className={cn("av-tt", item.type)} aria-hidden="true">
+          <Icon className="size-6" />
         </span>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h2 className="truncate text-lg font-bold tracking-tight">
-              {item.title}
-            </h2>
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              aria-label={
-                item.favorite
-                  ? t("itemDetail.removeFavAria")
-                  : t("itemDetail.addFavAria")
-              }
-              className="rounded p-1 text-paper-muted hover:text-brass-600 dark:text-vault-muted dark:hover:text-brass-400"
-            >
-              <Star
-                className={cn(
-                  "size-4",
-                  item.favorite && "fill-brass-500 text-brass-500",
-                )}
-              />
-            </button>
+          <h2>{item.title}</h2>
+          <div className="av-dv-meta">
+            <span>{typeLabel}</span>
+            {item.type === "api_secret" && item.environment ? (
+              <span
+                className={cn("av-env", item.environment)}
+                title={t("itemDetail.envLabel")}
+              >
+                {ENVIRONMENT_LABEL[item.environment]}
+              </span>
+            ) : null}
+            {item.tags.map((tag) => (
+              <span key={tag} className="av-tagchip">
+                {tag}
+              </span>
+            ))}
           </div>
-          <p className="mt-0.5 text-[11px] text-paper-muted dark:text-vault-muted">
-            {typeLabel}
-            {item.type === "api_secret" && item.environment
-              ? ` · ${ENVIRONMENT_LABEL[item.environment]}`
-              : ""}
-          </p>
-          {item.tags.length > 0 ? (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {item.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full border border-paper-border px-2 py-0.5 text-[10px] text-paper-muted dark:border-vault-border dark:text-vault-muted"
-                >
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <Button variant="outline" size="sm" onClick={onEdit}>
-            <Pencil />
-            <span className="hidden sm:inline">{t("common.edit")}</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirmDelete(true)}
-            className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30"
+        <div className="av-dv-acts">
+          <button
+            type="button"
+            onClick={handleFavorite}
+            aria-pressed={item.favorite}
+            aria-label={
+              item.favorite
+                ? t("itemDetail.removeFavAria")
+                : t("itemDetail.addFavAria")
+            }
+            className={cn("av-icon-btn av-star-btn", starPop && "pop")}
           >
-            <Trash2 />
-          </Button>
+            <Star className="size-[18px]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={t("common.edit")}
+            className="av-btn av-btn-outline av-btn-sm"
+          >
+            <Pencil className="size-4" aria-hidden="true" />
+            <span className="av-hide-s">{t("common.edit")}</span>
+          </button>
+
+          <span ref={deletePopRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setConfirmDelete((open) => !open)}
+              aria-label={t("itemDetail.deleteConfirmYes")}
+              aria-expanded={confirmDelete}
+              className="av-icon-btn hover:!text-[var(--av-danger)]"
+            >
+              <Trash2 className="size-[18px]" aria-hidden="true" />
+            </button>
+
+            {confirmDelete ? (
+              <div className="av-confirm-pop" role="alertdialog">
+                <p>{t("itemDetail.deleteConfirm")}</p>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="av-btn av-btn-ghost av-btn-sm"
+                  >
+                    {t("common.cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDelete(false);
+                      onDelete();
+                    }}
+                    className="av-btn av-btn-danger av-btn-sm"
+                  >
+                    {t("itemDetail.deleteConfirmYes")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </span>
         </div>
       </div>
 
-      {confirmDelete ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-500/30 bg-red-50 px-4 py-2.5 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
-          <span>{t("itemDetail.deleteConfirm")}</span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(false)}
-              className="rounded-md px-2 py-1 font-medium hover:bg-white/60 dark:hover:bg-black/20"
-            >
-              {t("common.cancel")}
-            </button>
-            <button
-              type="button"
-              onClick={onDelete}
-              className="rounded-md bg-red-600 px-2.5 py-1 font-semibold text-white hover:bg-red-700"
-            >
-              {t("itemDetail.deleteConfirmYes")}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="av-flds">
         {item.type === "login" ? (
           <>
             {item.username ? (
-              <DetailSection label={t("itemDetail.usernameEmail")}>
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 dark:border-vault-border dark:bg-vault-bg/50">
-                  <span className="mono-tabular truncate text-sm">
-                    {item.username}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void copy(t("itemDetail.username"), item.username ?? "")
-                    }
-                    className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-                    aria-label={t("itemDetail.copyUsernameAria")}
-                  >
-                    <KeyRound className="size-3.5" />
-                  </button>
+              <div className="av-fld" style={nextStyle()}>
+                <div className="av-fld-l">
+                  <small>{t("itemDetail.usernameEmail")}</small>
+                  <div className="av-fld-v">{item.username}</div>
                 </div>
-              </DetailSection>
+                <div className="av-fld-a">
+                  <CopyMorphButton
+                    copyLabel={t("itemDetail.username")}
+                    value={item.username}
+                    ariaLabel={t("itemDetail.copyUsernameAria")}
+                  />
+                </div>
+              </div>
             ) : null}
 
             {item.password ? (
-              <DetailSection
-                label={t("itemDetail.password")}
-                action={
+              <div className="av-fld" style={nextStyle()}>
+                <div className="av-fld-l">
+                  <small>{t("itemDetail.password")}</small>
+                  <div className="av-fld-v mono">
+                    <SecretText
+                      value={item.password}
+                      revealed={!!revealed.password}
+                      scrambleTrigger={revealGen.password ?? 0}
+                    />
+                  </div>
+                </div>
+                <div className="av-fld-a">
                   <button
                     type="button"
-                    onClick={() => toggle("password")}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-500"
+                    onClick={() => toggleReveal("password")}
+                    aria-label={
+                      revealed.password
+                        ? t("itemDetail.hideLabelAria", {
+                            label: t("itemDetail.password"),
+                          })
+                        : t("itemDetail.showLabelAria", {
+                            label: t("itemDetail.password"),
+                          })
+                    }
+                    className="av-cp"
                   >
                     {revealed.password ? (
-                      <>
-                        <EyeOff className="size-3" /> {t("common.hide")}
-                      </>
+                      <EyeOff className="size-[15px]" aria-hidden="true" />
                     ) : (
-                      <>
-                        <Eye className="size-3" /> {t("common.show")}
-                      </>
+                      <Eye className="size-[15px]" aria-hidden="true" />
                     )}
                   </button>
-                }
-              >
-                <RevealRow
-                  label=""
-                  ariaLabelTarget={t("itemDetail.password")}
-                  value={item.password}
-                  revealed={!!revealed.password}
-                  onToggleReveal={() => toggle("password")}
-                />
-              </DetailSection>
+                  <CopyMorphButton
+                    copyLabel={t("itemDetail.password")}
+                    value={item.password}
+                  />
+                </div>
+              </div>
             ) : null}
 
             {item.url ? (
-              <DetailSection label={t("itemDetail.url")}>
-                <div className="flex items-center gap-2 rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 dark:border-vault-border dark:bg-vault-bg/50">
-                  <a
-                    href={safeHref(item.url)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mono-tabular min-w-0 flex-1 truncate text-sm text-brand-700 hover:underline dark:text-brand-500"
-                  >
-                    {item.url}
-                  </a>
-                  <ExternalLink className="size-3.5 shrink-0 text-paper-muted dark:text-vault-muted" />
+              <div className="av-fld" style={nextStyle()}>
+                <div className="av-fld-l">
+                  <small>{t("itemDetail.url")}</small>
+                  <div className="av-fld-v">
+                    <a
+                      href={safeHref(item.url)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>{item.url.replace(/^https?:\/\//i, "")}</span>
+                      <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
                 </div>
-              </DetailSection>
+                <div className="av-fld-a">
+                  <CopyMorphButton
+                    copyLabel={t("itemDetail.url")}
+                    value={item.url}
+                  />
+                </div>
+              </div>
             ) : null}
 
             {item.totpSecret ? (
-              <DetailSection
-                label={t("itemDetail.totp")}
-                action={
-                  <button
-                    type="button"
-                    onClick={() => toggle("totp")}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-500"
-                  >
-                    {revealed.totp ? (
-                      <>
-                        <EyeOff className="size-3" /> {t("itemDetail.hideSecret")}
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="size-3" /> {t("itemDetail.viewSecret")}
-                      </>
-                    )}
-                  </button>
-                }
-              >
-                <TotpCodeView secret={item.totpSecret} />
-                {revealed.totp ? (
-                  <p className="mono-tabular mt-1.5 break-all text-[10px] text-paper-muted dark:text-vault-muted">
-                    {t("itemDetail.secretPrefix", { secret: item.totpSecret })}
-                  </p>
-                ) : null}
-              </DetailSection>
+              <TotpCodeView
+                secret={item.totpSecret}
+                secretRevealed={!!revealed.totp}
+                onToggleSecret={() => toggleReveal("totp")}
+                staggerIndex={stagger++}
+              />
             ) : null}
 
             {item.notes ? (
-              <DetailSection label={t("itemDetail.notes")}>
-                <p className="whitespace-pre-wrap rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 text-sm dark:border-vault-border dark:bg-vault-bg/50">
-                  {item.notes}
-                </p>
-              </DetailSection>
+              <div className="av-fld" style={nextStyle()}>
+                <div className="av-fld-l">
+                  <small>{t("itemDetail.notes")}</small>
+                  <div className="av-fld-v whitespace-pre-wrap">{item.notes}</div>
+                </div>
+              </div>
             ) : null}
           </>
         ) : null}
@@ -352,117 +312,152 @@ export function ItemDetail({
         {item.type === "api_secret" ? (
           <>
             {item.service ? (
-              <DetailSection label={t("itemDetail.service")}>
-                <p className="text-sm font-medium">{item.service}</p>
-              </DetailSection>
+              <div className="av-fld" style={nextStyle()}>
+                <div className="av-fld-l">
+                  <small>{t("itemDetail.service")}</small>
+                  <div className="av-fld-v">{item.service}</div>
+                </div>
+                <div className="av-fld-a">
+                  <CopyMorphButton
+                    copyLabel={t("itemDetail.service")}
+                    value={item.service}
+                  />
+                </div>
+              </div>
             ) : null}
 
-            <DetailSection
-              label={t("itemDetail.keyValueCount", {
-                count: item.pairs.filter((p) => p.key).length,
-              })}
-              action={
-                <button
-                  type="button"
-                  onClick={() => void copy(t("itemDetail.envLabel"), toEnvFile(item))}
-                  className="inline-flex items-center gap-1 rounded-md border border-paper-border px-2 py-1 text-[11px] font-medium text-paper-muted hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink"
-                >
-                  <Terminal className="size-3" />
-                  {t("itemDetail.copyAsEnv")}
-                </button>
-              }
-            >
-              <div className="space-y-1.5">
-                {item.pairs.length === 0 ? (
-                  <p className="text-xs text-paper-muted dark:text-vault-muted">
-                    {t("itemDetail.noKeys")}
-                  </p>
-                ) : (
-                  item.pairs.map((pair, index) => (
-                    <RevealRow
-                      key={`${pair.key}-${index}`}
-                      label={pair.key || t("itemDetail.valueFallback")}
-                      value={pair.value}
-                      revealed={!!revealed[`pair-${index}`]}
-                      onToggleReveal={() => toggle(`pair-${index}`)}
-                    />
-                  ))
-                )}
+            <div className="av-kv-d" style={nextStyle()}>
+              <div className="av-kv-h">
+                <span>
+                  {t("itemDetail.keyValueCount", {
+                    count: item.pairs.filter((p) => p.key).length,
+                  })}
+                </span>
+                <CopyMorphButton
+                  copyLabel={t("itemDetail.envLabel")}
+                  value={toEnvFile(item)}
+                  wideLabel={t("itemDetail.copyAsEnv")}
+                  disabled={item.pairs.length === 0}
+                />
               </div>
-            </DetailSection>
+
+              {item.pairs.length === 0 ? (
+                <div className="av-kv-r text-[var(--av-muted)]">
+                  {t("itemDetail.noKeys")}
+                </div>
+              ) : (
+                item.pairs.map((pair, index) => {
+                  const keyName = pair.key || t("itemDetail.valueFallback");
+                  const isRevealed = !!revealed[`pair-${index}`];
+                  return (
+                    <div key={`${pair.key}-${index}`} className="av-kv-r">
+                      <span className="k">{keyName}</span>
+                      <span className="v">
+                        <SecretText
+                          value={pair.value}
+                          revealed={isRevealed}
+                          mask="••••••••••••"
+                          scrambleTrigger={revealGen[`pair-${index}`] ?? 0}
+                        />
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleReveal(`pair-${index}`)}
+                        aria-label={
+                          isRevealed
+                            ? t("itemDetail.hideLabelAria", { label: keyName })
+                            : t("itemDetail.showLabelAria", { label: keyName })
+                        }
+                        className="av-icon-btn shrink-0"
+                      >
+                        {isRevealed ? (
+                          <EyeOff className="size-[15px]" aria-hidden="true" />
+                        ) : (
+                          <Eye className="size-[15px]" aria-hidden="true" />
+                        )}
+                      </button>
+                      <CopyMorphButton copyLabel={keyName} value={pair.value} />
+                    </div>
+                  );
+                })
+              )}
+            </div>
 
             {item.notes ? (
-              <DetailSection label={t("itemDetail.notes")}>
-                <p className="whitespace-pre-wrap rounded-lg border border-paper-border bg-paper-bg/60 px-2.5 py-2 text-sm dark:border-vault-border dark:bg-vault-bg/50">
-                  {item.notes}
-                </p>
-              </DetailSection>
+              <div className="av-fld" style={nextStyle()}>
+                <div className="av-fld-l">
+                  <small>{t("itemDetail.notes")}</small>
+                  <div className="av-fld-v whitespace-pre-wrap">{item.notes}</div>
+                </div>
+              </div>
             ) : null}
           </>
         ) : null}
 
         {item.type === "secure_note" ? (
-          <DetailSection
-            label={t("itemDetail.noteContent")}
-            action={
-              <div className="flex items-center gap-2">
+          <>
+            <div className="av-note-h">
+              <small className="av-label">{t("itemDetail.noteContent")}</small>
+              <span className="av-fld-a">
                 <button
                   type="button"
-                  onClick={() => toggle("content")}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-500"
+                  onClick={() => toggleReveal("content")}
+                  className="av-btn av-btn-ghost av-btn-sm"
                 >
                   {revealed.content ? (
                     <>
-                      <EyeOff className="size-3" /> {t("common.hide")}
+                      <EyeOff className="size-4" aria-hidden="true" />
+                      <span>{t("common.hide")}</span>
                     </>
                   ) : (
                     <>
-                      <Eye className="size-3" /> {t("common.show")}
+                      <Eye className="size-4" aria-hidden="true" />
+                      <span>{t("common.show")}</span>
                     </>
                   )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void copy(t("itemDetail.noteLabel"), item.content)}
-                  className="inline-flex items-center gap-1 rounded-md border border-paper-border px-2 py-1 text-[11px] font-medium text-paper-muted hover:border-brand-600/40 hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink"
-                >
-                  <KeyRound className="size-3" />
-                  {t("itemDetail.copyAll")}
-                </button>
-              </div>
-            }
-          >
-            <div
-              className={cn(
-                "rounded-lg border border-paper-border bg-paper-bg/60 px-3 py-2.5 text-sm transition-all dark:border-vault-border dark:bg-vault-bg/50",
-                !revealed.content && "select-none blur-[5px]",
-              )}
-            >
-              <p className="whitespace-pre-wrap">
-                {item.content || t("itemDetail.emptyNote")}
-              </p>
+                <CopyMorphButton
+                  copyLabel={t("itemDetail.noteLabel")}
+                  value={item.content}
+                  wideLabel={t("itemDetail.copyAll")}
+                />
+              </span>
             </div>
-            {!revealed.content ? (
-              <p className="mt-1.5 text-[10px] text-paper-muted dark:text-vault-muted">
-                {t("itemDetail.maskedHint")}
-              </p>
-            ) : null}
-          </DetailSection>
-        ) : null}
 
-        <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-paper-border pt-3 text-[10px] text-paper-muted dark:border-vault-border dark:text-vault-muted">
-          <span>
-            {t("itemDetail.createdAt", {
-              date: new Date(item.createdAt).toLocaleDateString(locale),
-            })}
-          </span>
-          <span>
-            {t("itemDetail.updatedAt", {
-              date: new Date(item.updatedAt).toLocaleDateString(locale),
-            })}
-          </span>
-          <span className="mono-tabular">#{item.id.slice(0, 8)}</span>
-        </div>
+            <div
+              className={cn("av-note-b", !revealed.content && "masked")}
+              style={nextStyle()}
+            >
+              {item.content || t("itemDetail.emptyNote")}
+            </div>
+
+            {!revealed.content ? (
+              <p className="av-hint m-0">{t("itemDetail.maskedHint")}</p>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      <div className="av-dv-foot">
+        <span>
+          {t("itemDetail.createdAt", {
+            date: new Date(item.createdAt).toLocaleDateString(locale, {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            }),
+          })}
+        </span>
+        <span>
+          {t("itemDetail.updatedAt", {
+            date: new Date(item.updatedAt).toLocaleDateString(locale, {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            }),
+          })}
+        </span>
+        <span className="mono-tabular">#{item.id.slice(0, 8)}</span>
       </div>
     </div>
   );

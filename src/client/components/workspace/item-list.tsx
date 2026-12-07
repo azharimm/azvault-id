@@ -1,4 +1,6 @@
 import {
+  ChevronRight,
+  FileLock2,
   FileText,
   KeyRound,
   Plus,
@@ -7,10 +9,11 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 
+import { HighlightText } from "@/components/ui/highlight-text";
 import type { VaultItem } from "@/lib/crypto/types";
 import { useI18n } from "@/lib/i18n";
-import { ENVIRONMENT_LABEL } from "@/lib/vault/items";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICON = {
@@ -19,19 +22,49 @@ const TYPE_ICON = {
   secure_note: FileText,
 } as const;
 
-function ItemRow({
-  item,
-  selected,
+export function ItemList({
+  items,
+  totalCount,
+  selectedId,
+  flashItemId = null,
   onSelect,
+  query,
+  onQueryChange,
+  onOpenNew,
+  hasFilters,
+  onClearFilters,
 }: {
-  item: VaultItem;
-  selected: boolean;
-  onSelect: () => void;
+  items: VaultItem[];
+  totalCount: number;
+  selectedId: string | null;
+  flashItemId?: string | null;
+  onSelect: (item: VaultItem) => void;
+  query: string;
+  onQueryChange: (value: string) => void;
+  onOpenNew: () => void;
+  hasFilters: boolean;
+  onClearFilters: () => void;
 }) {
   const { t } = useI18n();
-  const Icon = TYPE_ICON[item.type];
+  const inputRef = useRef<HTMLInputElement>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const prevIdsRef = useRef<Set<string>>(new Set());
 
-  const subtitle = (() => {
+  const seenBefore = prevIdsRef.current;
+
+  useEffect(() => {
+    prevIdsRef.current = new Set(items.map((item) => item.id));
+  }, [items]);
+
+  useEffect(() => {
+    if (!flashItemId || !rowsRef.current) return;
+    const row = rowsRef.current.querySelector<HTMLElement>(
+      `[data-item-id="${CSS.escape(flashItemId)}"]`,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+  }, [flashItemId]);
+
+  const subtitleFor = (item: VaultItem) => {
     if (item.type === "login") {
       return item.username || item.url || t("itemType.login");
     }
@@ -43,187 +76,178 @@ function ItemRow({
     }
     const firstLine = item.content.split("\n", 1)[0] ?? "";
     return firstLine || t("itemList.fallbackNote");
-  })();
+  };
 
-  const typeLabel =
-    item.type === "login"
-      ? t("itemType.login")
-      : item.type === "api_secret"
-        ? t("itemType.api_secret")
-        : t("itemType.secure_note");
+  const handleListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const container = rowsRef.current;
+    if (!container) return;
+    const buttons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>("button.av-it"),
+    );
+    if (buttons.length === 0) return;
+    const activeEl = document.activeElement as HTMLButtonElement | null;
+    const idx = activeEl ? buttons.indexOf(activeEl) : -1;
+    const nextIdx =
+      idx < 0
+        ? 0
+        : Math.max(
+            0,
+            Math.min(buttons.length - 1, idx + (event.key === "ArrowDown" ? 1 : -1)),
+          );
+    const nextBtn = buttons[nextIdx];
+    if (nextBtn) {
+      event.preventDefault();
+      nextBtn.focus();
+      const targetItem = items[nextIdx];
+      if (targetItem) onSelect(targetItem);
+    }
+  };
 
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={cn(
-        "flex w-full items-start gap-3 border-l-2 px-3 py-2.5 text-left transition-colors",
-        selected
-          ? "border-brand-600 bg-brand-50/70 dark:border-brand-500 dark:bg-brand-900/25"
-          : "border-transparent hover:bg-paper-rail/70 dark:hover:bg-vault-rail/70",
-      )}
-    >
-      <span
-        className={cn(
-          "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border",
-          selected
-            ? "border-brand-500/30 bg-brand-100/60 text-brand-800 dark:bg-brand-900/40 dark:text-brand-400"
-            : "border-paper-border bg-paper-card text-paper-muted dark:border-vault-border dark:bg-vault-card dark:text-vault-muted",
-        )}
-      >
-        <Icon className="size-4" />
-      </span>
-
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-semibold">{item.title}</span>
-          {item.favorite ? (
-            <Star className="size-3 shrink-0 fill-brass-500 text-brass-500" />
-          ) : null}
-        </span>
-        <span className="mt-0.5 flex items-center gap-1.5">
-          <span className="truncate text-[11px] text-paper-muted dark:text-vault-muted">
-            {subtitle}
-          </span>
-        </span>
-        <span className="mt-1 flex flex-wrap items-center gap-1">
-          <span className="rounded bg-paper-rail px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-paper-muted dark:bg-vault-rail dark:text-vault-muted">
-            {typeLabel}
-          </span>
-          {item.type === "api_secret" && item.environment ? (
-            <span className="rounded bg-brass-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-brass-700 dark:bg-brass-700/20 dark:text-brass-400">
-              {ENVIRONMENT_LABEL[item.environment]}
-            </span>
-          ) : null}
-          {item.type === "login" && item.totpSecret ? (
-            <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-brand-700 dark:bg-brand-900/40 dark:text-brand-500">
-              2FA
-            </span>
-          ) : null}
-          {item.tags.slice(0, 2).map((tag) => (
-            <span
-              key={tag}
-              className="rounded px-1.5 py-0.5 text-[9px] text-paper-muted dark:text-vault-muted"
-            >
-              #{tag}
-            </span>
-          ))}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-export function ItemList({
-  items,
-  totalCount,
-  selectedId,
-  onSelect,
-  query,
-  onQueryChange,
-  onOpenNew,
-  hasFilters,
-  onClearFilters,
-}: {
-  items: VaultItem[];
-  totalCount: number;
-  selectedId: string | null;
-  onSelect: (item: VaultItem) => void;
-  query: string;
-  onQueryChange: (value: string) => void;
-  onOpenNew: () => void;
-  hasFilters: boolean;
-  onClearFilters: () => void;
-}) {
-  const { t } = useI18n();
+  let animIndex = 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper-bg dark:bg-vault-bg">
-      <div className="flex items-center gap-2 border-b border-paper-border px-3 py-2.5 dark:border-vault-border">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-paper-muted dark:text-vault-muted" />
+    <section className="av-list">
+      <div className="av-l-head">
+        <div className={cn("av-input av-l-search", query && "has")}>
+          <Search className="av-in-ico size-[15px]" aria-hidden="true" />
           <input
+            ref={inputRef}
             type="search"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={t("itemList.searchPlaceholder")}
-            className="w-full rounded-lg border border-paper-border bg-paper-card py-1.5 pl-8 pr-8 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-vault-border dark:bg-vault-card dark:focus:border-brand-500"
+            autoComplete="off"
           />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => onQueryChange("")}
-              aria-label={t("itemList.clearSearchAria")}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-            >
-              <X className="size-3.5" />
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              onQueryChange("");
+              inputRef.current?.focus();
+            }}
+            aria-label={t("itemList.clearSearchAria")}
+            className="av-icon-btn av-qx"
+          >
+            <X className="size-3" aria-hidden="true" />
+          </button>
         </div>
+
         <button
           type="button"
           onClick={onOpenNew}
           aria-label={t("itemList.newItemAria")}
-          className="rounded-lg border border-paper-border bg-paper-card p-1.5 text-paper-muted hover:border-brand-600/40 hover:text-paper-ink sm:hidden dark:border-vault-border dark:bg-vault-card dark:text-vault-muted dark:hover:text-vault-ink"
+          className="av-btn av-btn-primary av-btn-sm av-btn-icon shrink-0"
         >
-          <Plus className="size-4" />
+          <Plus className="size-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="flex items-center justify-between px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-vault-muted">
+      <div className={cn("av-l-meta", hasFilters && "filtered")}>
         <span>{t("itemList.countItems", { count: items.length })}</span>
-        {hasFilters ? (
-          <button
-            type="button"
-            onClick={onClearFilters}
-            className="font-medium text-brand-700 hover:underline dark:text-brand-500"
-          >
-            {t("itemList.resetFilter")}
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={onClearFilters}
+          className="av-linkbtn"
+        >
+          {t("itemList.resetFilter")}
+        </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={rowsRef}
+        className="av-l-rows"
+        role="listbox"
+        onKeyDown={handleListKeyDown}
+      >
         {items.length > 0 ? (
-          <ul className="divide-y divide-paper-border dark:divide-vault-border">
-            {items.map((item) => (
-              <li key={item.id}>
-                <ItemRow
-                  item={item}
-                  selected={item.id === selectedId}
-                  onSelect={() => onSelect(item)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-            <span className="flex size-11 items-center justify-center rounded-xl border border-paper-border bg-paper-card text-paper-muted dark:border-vault-border dark:bg-vault-card dark:text-vault-muted">
-              <Search className="size-5" />
-            </span>
-            <p className="mt-3 text-sm font-semibold">
-              {totalCount === 0
-                ? t("itemList.emptyTitle")
-                : t("itemList.noResultsTitle")}
-            </p>
-            <p className="mt-1 max-w-[16rem] text-xs text-paper-muted dark:text-vault-muted">
-              {totalCount === 0
-                ? t("itemList.emptyDesc")
-                : t("itemList.noResultsDesc")}
-            </p>
-            {totalCount === 0 ? (
+          items.map((item) => {
+            const Icon = TYPE_ICON[item.type];
+            const isNewToView = !seenBefore.has(item.id);
+            const stagger = isNewToView ? Math.min(animIndex++, 12) : 0;
+            const selected = item.id === selectedId;
+            const flashed = item.id === flashItemId;
+            return (
               <button
+                key={item.id}
                 type="button"
-                onClick={onOpenNew}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-brand-50 hover:bg-brand-800 dark:bg-brand-600"
+                role="option"
+                data-item-id={item.id}
+                aria-selected={selected}
+                onClick={() => onSelect(item)}
+                style={
+                  isNewToView
+                    ? ({ "--i": stagger } as React.CSSProperties)
+                    : undefined
+                }
+                className={cn(
+                  "av-it",
+                  isNewToView && "anim",
+                  flashed && "flash",
+                )}
               >
-                <Plus className="size-3.5" />
-                {t("itemList.createFirstBtn")}
+                <span className={cn("av-tt", item.type)} aria-hidden="true">
+                  <Icon className="size-[17px]" />
+                </span>
+                <span className="m">
+                  <b>
+                    <span>
+                      <HighlightText text={item.title} query={query} />
+                    </span>
+                    {item.favorite ? <Star aria-hidden="true" /> : null}
+                  </b>
+                  <small>
+                    <HighlightText text={subtitleFor(item)} query={query} />
+                  </small>
+                  {item.tags.length > 0 ? (
+                    <span className="tgs">
+                      {item.tags.slice(0, 2).map((tag) => (
+                        <span key={tag} className="av-tagchip">
+                          {tag}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
+                </span>
+                <ChevronRight
+                  className="chev size-[15px] shrink-0"
+                  aria-hidden="true"
+                />
               </button>
-            ) : null}
+            );
+          })
+        ) : totalCount === 0 ? (
+          <div className="av-empty">
+            <span className="av-tt login" aria-hidden="true">
+              <FileLock2 className="size-6" />
+            </span>
+            <b>{t("itemList.emptyTitle")}</b>
+            <p>{t("itemList.emptyDesc")}</p>
+            <button
+              type="button"
+              onClick={onOpenNew}
+              className="av-btn av-btn-primary av-btn-sm"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span>{t("itemList.createFirstBtn")}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="av-empty">
+            <span className="av-tt secure_note" aria-hidden="true">
+              <Search className="size-6" />
+            </span>
+            <b>{t("itemList.noResultsTitle")}</b>
+            <p>{t("itemList.noResultsDesc")}</p>
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="av-btn av-btn-outline av-btn-sm"
+            >
+              {t("itemList.resetFilter")}
+            </button>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

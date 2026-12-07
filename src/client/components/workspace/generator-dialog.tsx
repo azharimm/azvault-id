@@ -1,7 +1,8 @@
-import { Check, Copy, Dices, Eye, EyeOff, RefreshCw, Sparkles, X } from "lucide-react";
+import { Check, Copy, Dices, Eye, EyeOff, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SecretText } from "@/components/workspace/secret-text";
 import { useI18n } from "@/lib/i18n";
 import {
   AMBIGUOUS_CHARS,
@@ -9,17 +10,14 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSPHRASE_WORDS,
   MIN_PASSWORD_LENGTH,
+  buildAlphabet,
   generatePassphrase,
   generatePassword,
-  buildAlphabet,
   type GeneratedSecret,
   type PasswordCharset,
 } from "@/lib/security/generator";
 import { useClipboard } from "@/lib/vault/clipboard";
 import { cn } from "@/lib/utils";
-
-const INPUT_CLASS =
-  "w-full rounded-lg border border-paper-border bg-paper-card px-2.5 py-2 text-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600/25 dark:border-vault-border dark:bg-vault-bg dark:focus:border-brand-500";
 
 type Mode = "password" | "passphrase";
 
@@ -29,6 +27,14 @@ const CHARSET_LABELS: Array<{ key: keyof PasswordCharset; label: string }> = [
   { key: "digits", label: "0-9" },
   { key: "symbols", label: "!@#" },
 ];
+
+const METER_COLORS = [
+  "var(--av-muted)",
+  "var(--av-danger)",
+  "var(--av-copper)",
+  "var(--color-brand-600)",
+  "var(--av-primary)",
+] as const;
 
 export function GeneratorDialog({
   open,
@@ -40,10 +46,14 @@ export function GeneratorDialog({
   onUse?: (value: string) => void;
 }) {
   const { t } = useI18n();
-  const { copy, justCopied } = useClipboard();
+  const { copy } = useClipboard();
   const [mode, setMode] = useState<Mode>("password");
   const [result, setResult] = useState<GeneratedSecret | null>(null);
   const [revealed, setRevealed] = useState(true);
+  const [scrambleGen, setScrambleGen] = useState(0);
+  const [spinGen, setSpinGen] = useState(0);
+  const [copiedDone, setCopiedDone] = useState(false);
+  const [shakeKey, setShakeKey] = useState<string | null>(null);
 
   const [length, setLength] = useState(20);
   const [charset, setCharset] = useState<PasswordCharset>({
@@ -59,40 +69,45 @@ export function GeneratorDialog({
   const [capitalize, setCapitalize] = useState(true);
   const [includeNumber, setIncludeNumber] = useState(true);
 
-  const regenerate = useCallback(() => {
-    try {
-      if (mode === "password") {
-        setResult(generatePassword({ length, charset, avoidAmbiguous }));
-      } else {
-        setResult(
-          generatePassphrase({
-            wordCount,
-            separator,
-            capitalize,
-            includeNumber,
-          }),
-        );
+  const generate = useCallback(
+    (animate = false) => {
+      try {
+        if (mode === "password") {
+          setResult(generatePassword({ length, charset, avoidAmbiguous }));
+        } else {
+          setResult(
+            generatePassphrase({
+              wordCount,
+              separator,
+              capitalize,
+              includeNumber,
+            }),
+          );
+        }
+        if (animate) setScrambleGen((g) => g + 1);
+      } catch {
+        setResult(null);
       }
-    } catch {
-      setResult(null);
-    }
-  }, [
-    mode,
-    length,
-    charset,
-    avoidAmbiguous,
-    wordCount,
-    separator,
-    capitalize,
-    includeNumber,
-  ]);
+    },
+    [
+      mode,
+      length,
+      charset,
+      avoidAmbiguous,
+      wordCount,
+      separator,
+      capitalize,
+      includeNumber,
+    ],
+  );
 
   useEffect(() => {
     if (open) {
       setRevealed(true);
-      regenerate();
+      setCopiedDone(false);
+      generate(false);
     }
-  }, [open, regenerate]);
+  }, [open, generate]);
 
   useEffect(() => {
     if (!open) return;
@@ -112,275 +127,317 @@ export function GeneratorDialog({
 
   const value = result?.value ?? "";
   const bits = result?.bits ?? 0;
-  const tone =
-    bits >= 100
-      ? {
-          label: t("strength.veryStrong"),
-          tone: "text-brand-700 dark:text-brand-500",
-        }
-      : bits >= 72
-        ? {
-            label: t("strength.strong"),
-            tone: "text-brand-700 dark:text-brand-500",
-          }
-        : bits >= 48
-          ? {
-              label: t("strength.fair"),
-              tone: "text-brass-700 dark:text-brass-400",
-            }
-          : {
-              label: t("strength.weak"),
-              tone: "text-red-600 dark:text-red-400",
-            };
-  const copyLabel = t("generator.title");
-  const copied = justCopied === copyLabel;
+  const strengthSegment =
+    bits >= 100 ? 4 : bits >= 72 ? 3 : bits >= 48 ? 2 : bits > 0 ? 1 : 0;
+  const strengthLabel =
+    strengthSegment === 4
+      ? t("strength.veryStrong")
+      : strengthSegment === 3
+        ? t("strength.strong")
+        : strengthSegment === 2
+          ? t("strength.fair")
+          : strengthSegment === 1
+            ? t("strength.weak")
+            : t("strength.empty");
+
+  const copyLabel = t("itemDetail.password");
   const disabled =
+    mode === "password" &&
     !charset.lowercase &&
     !charset.uppercase &&
     !charset.digits &&
     !charset.symbols;
 
+  const lengthPct = `${((length - MIN_PASSWORD_LENGTH) / (MAX_PASSWORD_LENGTH - MIN_PASSWORD_LENGTH)) * 100}%`;
+  const wordsPct = `${((wordCount - MIN_PASSPHRASE_WORDS) / (MAX_PASSPHRASE_WORDS - MIN_PASSPHRASE_WORDS)) * 100}%`;
+
+  const toggleCharset = (key: keyof PasswordCharset) => {
+    const activeCount = Object.values(charset).filter(Boolean).length;
+    if (charset[key] && activeCount === 1) {
+      setShakeKey(null);
+      requestAnimationFrame(() => setShakeKey(key));
+      return;
+    }
+    setCharset((current) => ({ ...current, [key]: !current[key] }));
+    setScrambleGen((g) => g + 1);
+  };
+
+  const handleRegenerate = () => {
+    setSpinGen((g) => g + 1);
+    generate(true);
+  };
+
+  const handleCopy = async () => {
+    if (!value || disabled) return;
+    const ok = await copy(copyLabel, value);
+    if (!ok) return;
+    setCopiedDone(true);
+    window.setTimeout(() => setCopiedDone(false), 1500);
+  };
+
   return (
-    <div className="fixed inset-0 z-[66] flex items-center justify-center p-3 sm:p-6">
-      <div
-        className="absolute inset-0 bg-black/45 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <div
+      className="av-modal-wrap"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t("generator.ariaLabel")}
-        className="relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-2xl dark:border-vault-border dark:bg-vault-card"
+        className="av-modal gen"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-paper-border px-4 py-3 dark:border-vault-border">
-          <h2 className="flex items-center gap-2 text-sm font-bold">
-            <Dices className="size-4 text-brand-700 dark:text-brand-500" />
-            {t("generator.title")}
-          </h2>
+        <div className="av-modal-head">
+          <span className="av-tt login" aria-hidden="true">
+            <Dices className="size-[17px]" />
+          </span>
+          <h2>{t("generator.title")}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t("common.close")}
-            className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
+            className="av-icon-btn"
           >
-            <X className="size-4" />
+            <X className="size-[18px]" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 border-b border-paper-border px-3 py-2 dark:border-vault-border">
-          {(["password", "passphrase"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setMode(option)}
-              className={cn(
-                "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
-                mode === option
-                  ? "bg-brand-50 text-brand-800 dark:bg-brand-900/30 dark:text-brand-400"
-                  : "text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink",
-              )}
-            >
-              {option === "password"
-                ? t("generator.passwordTab")
-                : t("generator.passphraseTab")}
-            </button>
-          ))}
-        </div>
+        <div className="av-modal-body">
+          <SegmentedControl
+            fullWidth
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              setScrambleGen((g) => g + 1);
+            }}
+            options={[
+              { value: "password", label: t("generator.passwordTab") },
+              { value: "passphrase", label: t("generator.passphraseTab") },
+            ]}
+          />
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-          <div className="rounded-xl border border-paper-border bg-paper-bg/60 px-3 py-2.5 dark:border-vault-border dark:bg-vault-bg/50">
-            <p className="mono-tabular min-h-[1.5rem] break-all text-sm font-semibold">
-              {revealed || !value ? value : "•".repeat(Math.min(value.length, 64))}
-            </p>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className={cn("text-[11px] font-semibold", tone.tone)}>
-                {t("generator.bitsLine", { bits, label: tone.label })}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setRevealed((current) => !current)}
-                  aria-label={revealed ? t("common.hide") : t("common.show")}
-                  className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-                >
-                  {revealed ? (
-                    <EyeOff className="size-3.5" />
-                  ) : (
-                    <Eye className="size-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={regenerate}
-                  aria-label={t("generator.regenerateAria")}
-                  className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-                >
-                  <RefreshCw className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void copy(copyLabel, value)}
-                  aria-label={t("common.copy")}
-                  className="rounded p-1.5 text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
-                >
-                  {copied ? (
-                    <Check className="size-3.5 text-brand-700 dark:text-brand-500" />
-                  ) : (
-                    <Copy className="size-3.5" />
-                  )}
-                </button>
-              </div>
+          <div className="av-gen-out">
+            <div className="av-gen-val">
+              <SecretText
+                value={value}
+                revealed={revealed}
+                mask={"•".repeat(Math.min(value.length || 12, 64))}
+                scrambleTrigger={scrambleGen}
+                scrambleDurationMs={420}
+              />
+            </div>
+            <div className="av-gen-acts">
+              <button
+                type="button"
+                onClick={() => {
+                  setRevealed((r) => !r);
+                  setScrambleGen((g) => g + 1);
+                }}
+                aria-label={revealed ? t("common.hide") : t("common.show")}
+                className="av-icon-btn"
+              >
+                {revealed ? (
+                  <EyeOff className="size-[15px]" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-[15px]" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleRegenerate}
+                aria-label={t("generator.regenerateAria")}
+                className={cn(
+                  "av-icon-btn av-regen-btn",
+                  spinGen > 0 && "spin1",
+                )}
+                onTransitionEnd={() => setSpinGen(0)}
+              >
+                <RefreshCw className="size-[15px]" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopy()}
+                disabled={!value || disabled}
+                className="av-btn av-btn-primary av-btn-sm"
+              >
+                {copiedDone ? (
+                  <Check className="size-4" aria-hidden="true" />
+                ) : (
+                  <Copy className="size-4" aria-hidden="true" />
+                )}
+                <span>
+                  {copiedDone ? t("common.copied") : t("common.copy")}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div className="av-meter" data-s={strengthSegment}>
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
+            <div
+              className="av-meter-row"
+              style={
+                {
+                  "--c": METER_COLORS[strengthSegment],
+                } as React.CSSProperties
+              }
+            >
+              <b>{t("generator.bitsLine", { bits, label: strengthLabel })}</b>
+              <span />
             </div>
           </div>
 
           {mode === "password" ? (
-            <>
-              <label className="block">
-                <span className="flex items-center justify-between text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                  {t("generator.lengthLabel")}
-                  <span className="mono-tabular">{length}</span>
-                </span>
+            <div key="pw" className="av-gen-opts av-fsec enter">
+              <div className="av-field">
+                <label className="av-label" htmlFor="av-gen-len">
+                  <span>{t("generator.lengthLabel")}</span>
+                  <b className="mono-tabular av-num">{length}</b>
+                </label>
                 <input
+                  id="av-gen-len"
                   type="range"
+                  className="av-range"
                   min={MIN_PASSWORD_LENGTH}
                   max={MAX_PASSWORD_LENGTH}
                   value={length}
                   onChange={(event) => setLength(Number(event.target.value))}
-                  className="mt-2 w-full accent-brand-700 dark:accent-brand-500"
+                  style={{ "--p": lengthPct } as React.CSSProperties}
                 />
-              </label>
-
-              <div className="grid grid-cols-4 gap-1.5">
-                {CHARSET_LABELS.map(({ key, label }) => {
-                  const active = charset[key];
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() =>
-                        setCharset((current) => ({
-                          ...current,
-                          [key]: !current[key],
-                        }))
-                      }
-                      className={cn(
-                        "mono-tabular rounded-lg border px-1 py-1.5 text-[11px] font-semibold transition-colors",
-                        active
-                          ? "border-brand-600/50 bg-brand-50 text-brand-800 dark:bg-brand-900/30 dark:text-brand-400"
-                          : "border-paper-border text-paper-muted hover:text-paper-ink dark:border-vault-border dark:text-vault-muted dark:hover:text-vault-ink",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-paper-muted dark:text-vault-muted">
+              <div className="av-cs">
+                {CHARSET_LABELS.map(({ key, label }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={charset[key]}
+                    onClick={() => toggleCharset(key)}
+                    className={cn(shakeKey === key && "av-shake")}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <label className="av-check">
                 <input
                   type="checkbox"
                   checked={avoidAmbiguous}
-                  onChange={(event) => setAvoidAmbiguous(event.target.checked)}
-                  className="size-3.5 accent-brand-700"
+                  onChange={(event) => {
+                    setAvoidAmbiguous(event.target.checked);
+                    setScrambleGen((g) => g + 1);
+                  }}
                 />
-                {t("generator.avoidAmbiguous", {
-                  chars: AMBIGUOUS_CHARS.split("").join(" "),
-                })}
+                <span>
+                  {t("generator.avoidAmbiguous", {
+                    chars: AMBIGUOUS_CHARS.split("").join(" "),
+                  })}
+                </span>
               </label>
 
-              <p className="text-[10px] text-paper-muted dark:text-vault-muted">
+              <p className="av-hint m-0">
                 {t("generator.activeAlphabet", { count: alphabetSize })}
               </p>
-            </>
+            </div>
           ) : (
-            <>
-              <label className="block">
-                <span className="flex items-center justify-between text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                  {t("generator.wordCountLabel")}
-                  <span className="mono-tabular">{wordCount}</span>
-                </span>
+            <div key="pp" className="av-gen-opts av-fsec enter">
+              <div className="av-field">
+                <label className="av-label" htmlFor="av-gen-words">
+                  <span>{t("generator.wordCountLabel")}</span>
+                  <b className="mono-tabular av-num">{wordCount}</b>
+                </label>
                 <input
+                  id="av-gen-words"
                   type="range"
+                  className="av-range"
                   min={MIN_PASSPHRASE_WORDS}
                   max={MAX_PASSPHRASE_WORDS}
                   value={wordCount}
                   onChange={(event) => setWordCount(Number(event.target.value))}
-                  className="mt-2 w-full accent-brand-700 dark:accent-brand-500"
+                  style={{ "--p": wordsPct } as React.CSSProperties}
                 />
-              </label>
+              </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block">
-                  <span className="mb-1 block text-[11px] font-semibold text-paper-muted dark:text-vault-muted">
-                    {t("generator.separatorLabel")}
-                  </span>
+              <div className="av-field">
+                <label className="av-label" htmlFor="av-gen-sep">
+                  <span>{t("generator.separatorLabel")}</span>
+                </label>
+                <div className="av-input">
                   <select
+                    id="av-gen-sep"
                     value={separator}
-                    onChange={(event) => setSeparator(event.target.value)}
-                    className={INPUT_CLASS}
+                    onChange={(event) => {
+                      setSeparator(event.target.value);
+                      setScrambleGen((g) => g + 1);
+                    }}
                   >
                     <option value="-">{t("generator.sepHyphen")}</option>
                     <option value=" ">{t("generator.sepSpace")}</option>
                     <option value="_">{t("generator.sepUnderscore")}</option>
                     <option value=".">{t("generator.sepDot")}</option>
                   </select>
-                </label>
-                <div className="space-y-1.5 pt-5">
-                  <label className="flex items-center gap-2 text-xs text-paper-muted dark:text-vault-muted">
-                    <input
-                      type="checkbox"
-                      checked={capitalize}
-                      onChange={(event) => setCapitalize(event.target.checked)}
-                      className="size-3.5 accent-brand-700"
-                    />
-                    {t("generator.capitalize")}
-                  </label>
-                  <label className="flex items-center gap-2 text-xs text-paper-muted dark:text-vault-muted">
-                    <input
-                      type="checkbox"
-                      checked={includeNumber}
-                      onChange={(event) => setIncludeNumber(event.target.checked)}
-                      className="size-3.5 accent-brand-700"
-                    />
-                    {t("generator.includeNumber")}
-                  </label>
                 </div>
               </div>
 
-              <p className="text-[10px] text-paper-muted dark:text-vault-muted">
-                {t("generator.wordlistNote")}
-              </p>
-            </>
+              <div className="av-row2">
+                <label className="av-check">
+                  <input
+                    type="checkbox"
+                    checked={capitalize}
+                    onChange={(event) => {
+                      setCapitalize(event.target.checked);
+                      setScrambleGen((g) => g + 1);
+                    }}
+                  />
+                  <span>{t("generator.capitalize")}</span>
+                </label>
+                <label className="av-check">
+                  <input
+                    type="checkbox"
+                    checked={includeNumber}
+                    onChange={(event) => {
+                      setIncludeNumber(event.target.checked);
+                      setScrambleGen((g) => g + 1);
+                    }}
+                  />
+                  <span>{t("generator.includeNumber")}</span>
+                </label>
+              </div>
+
+              <p className="av-hint m-0">{t("generator.wordlistNote")}</p>
+            </div>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-paper-border px-4 py-3 dark:border-vault-border">
-          <Button variant="ghost" size="sm" onClick={onClose}>
+        <div className="av-modal-foot">
+          <button
+            type="button"
+            onClick={onClose}
+            className="av-btn av-btn-ghost av-btn-sm"
+          >
             {t("common.close")}
-          </Button>
+          </button>
           {onUse ? (
-            <Button
-              size="sm"
+            <button
+              type="button"
               onClick={() => {
                 onUse(value);
                 onClose();
               }}
               disabled={!value || disabled}
+              className="av-btn av-btn-primary av-btn-sm"
             >
-              <Sparkles />
-              {t("generator.useBtn")}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              onClick={() => void copy(copyLabel, value)}
-              disabled={!value || disabled}
-            >
-              <Copy />
-              {t("common.copy")}
-            </Button>
-          )}
+              <Check className="size-4" aria-hidden="true" />
+              <span>{t("generator.useBtn")}</span>
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

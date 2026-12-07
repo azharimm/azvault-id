@@ -39,39 +39,51 @@ export function CountdownRing({
 }
 
 /**
- * Six-digit monospace code display with subtle per-digit flip animation when
- * digits change (disabled automatically under `prefers-reduced-motion`).
+ * Monospace TOTP code display (6 or 8 digits) with subtle per-digit flip
+ * animation when digits change (disabled automatically under `prefers-reduced-motion`).
  */
 export function DigitCode({
   code,
+  digits = 6,
   className,
 }: {
   code: string;
+  digits?: number;
   className?: string;
 }) {
-  const padded = code.padEnd(6, "0").slice(0, 6);
+  const targetLen = digits === 8 ? 8 : 6;
+  const clean = code.replace(/\s+/g, "");
+  const padded = clean
+    ? clean.padEnd(targetLen, "•").slice(0, targetLen)
+    : "•".repeat(targetLen);
+  const splitAt = Math.floor(targetLen / 2);
+
   const prevRef = useRef<string>(padded);
-  const [flipGen, setFlipGen] = useState<number[]>([0, 0, 0, 0, 0, 0]);
+  const [flipGen, setFlipGen] = useState<number[]>(() =>
+    Array.from({ length: targetLen }, () => 0),
+  );
 
   useEffect(() => {
     const prev = prevRef.current;
-    if (prev === padded) return;
+    if (prev === padded && flipGen.length === targetLen) return;
     prevRef.current = padded;
     setFlipGen((current) =>
-      current.map((gen, idx) => (prev[idx] !== padded[idx] ? gen + 1 : gen)),
+      Array.from({ length: targetLen }, (_, idx) =>
+        prev[idx] !== padded[idx] ? (current[idx] ?? 0) + 1 : (current[idx] ?? 0),
+      ),
     );
-  }, [padded]);
+  }, [padded, targetLen, flipGen.length]);
 
   return (
     <span className={cn("av-code", className)} aria-live="off">
       {padded.split("").map((digit, index) => (
         <span key={index} className="inline-flex items-center">
-          {index === 3 ? <span className="gap" aria-hidden="true" /> : null}
+          {index === splitAt ? <span className="gap" aria-hidden="true" /> : null}
           <span
-            key={`${index}-${flipGen[index]}`}
-            className={cn("d", flipGen[index] > 0 && "flip")}
+            key={`${index}-${flipGen[index] ?? 0}`}
+            className={cn("d", (flipGen[index] ?? 0) > 0 && "flip")}
             style={
-              flipGen[index] > 0
+              (flipGen[index] ?? 0) > 0
                 ? { animationDelay: `${index * 35}ms` }
                 : undefined
             }

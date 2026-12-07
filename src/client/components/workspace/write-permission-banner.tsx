@@ -1,7 +1,6 @@
 import { Download, Loader2, ShieldAlert, X } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { useVault } from "@/lib/vault/provider";
 
@@ -34,44 +33,43 @@ export function WritePermissionBanner() {
   };
 
   return (
-    <div
-      role="alert"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-brass-500/30 bg-brass-50 px-3 py-2 text-xs text-brass-700 sm:px-4 dark:border-brass-500/30 dark:bg-brass-700/15 dark:text-brass-400"
-    >
-      <ShieldAlert className="size-4 shrink-0" />
-      <p className="min-w-0 flex-1">
+    <div role="alert" className="av-banner">
+      <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
+      <p className="m-0 min-w-0 flex-1 leading-snug">
         <span className="font-semibold">{t("writeBanner.title")}</span>{" "}
         {t("writeBanner.body")}
-        <span className="mono-tabular font-medium">
+        <span className="mono-tabular font-semibold">
           {fileName ?? t("writeBanner.defaultFile")}
         </span>
         .{deniedAgain ? <span> {t("writeBanner.stillDenied")}</span> : null}
       </p>
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          variant="outline"
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
           onClick={() => void askAgain()}
           disabled={asking}
+          className="av-btn av-btn-outline av-btn-sm"
         >
-          {asking ? <Loader2 className="animate-spin" /> : null}
-          {t("writeBanner.askAgainBtn")}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
+          {asking ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : null}
+          <span>{t("writeBanner.askAgainBtn")}</span>
+        </button>
+        <button
+          type="button"
           onClick={() => void downloadCurrentVault()}
+          className="av-btn av-btn-outline av-btn-sm"
         >
-          <Download />
-          {t("writeBanner.downloadBtn")}
-        </Button>
+          <Download className="size-3.5" aria-hidden="true" />
+          <span>{t("writeBanner.downloadBtn")}</span>
+        </button>
         <button
           type="button"
           onClick={() => setDismissed(true)}
           aria-label={t("writeBanner.dismissAria")}
-          className="rounded-lg p-1.5 transition-colors hover:bg-brass-500/10"
+          className="av-icon-btn"
         >
-          <X className="size-3.5" />
+          <X className="size-3.5" aria-hidden="true" />
         </button>
       </div>
     </div>

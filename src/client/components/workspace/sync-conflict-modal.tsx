@@ -1,6 +1,6 @@
 import { AlertTriangle, Copy, RefreshCw, X } from "lucide-react";
+import { useEffect } from "react";
 
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { formatSnapshotTime, shortHash } from "@/lib/storage/conflict";
 import { useVault } from "@/lib/vault/provider";
@@ -21,6 +21,15 @@ export function SyncConflictModal() {
     busy,
   } = useVault();
 
+  useEffect(() => {
+    if (!syncConflict) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) clearSyncConflict();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [syncConflict, busy, clearSyncConflict]);
+
   if (!syncConflict) return null;
 
   const { baseline, current, reason } = syncConflict;
@@ -28,26 +37,22 @@ export function SyncConflictModal() {
   const unknown = t("common.unknown");
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6">
-      <div
-        className="absolute inset-0 bg-black/55 backdrop-blur-sm"
-        aria-hidden="true"
-      />
+    <div className="av-modal-wrap">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t("syncConflict.ariaLabel")}
-        className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-brass-500/50 bg-paper-card shadow-2xl dark:bg-vault-card"
+        className="av-modal"
       >
-        <div className="flex items-center gap-3 border-b border-brass-500/30 bg-brass-50 px-5 py-4 dark:bg-brass-700/20">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brass-500/20 text-brass-700 dark:text-brass-400">
-            <AlertTriangle className="size-5" />
+        <div className="av-modal-head bg-[var(--av-copper-soft)]">
+          <span className="av-tt api_secret" aria-hidden="true">
+            <AlertTriangle className="size-[18px]" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-bold text-brass-700 dark:text-brass-400">
+            <h2 className="text-[15px] font-bold text-[var(--av-copper-text)]">
               {t("syncConflict.title")}
             </h2>
-            <p className="text-[11px] text-paper-muted dark:text-vault-muted">
+            <p className="m-0 truncate text-[11.5px] text-[var(--av-muted)]">
               {deleted
                 ? t("syncConflict.deletedSubtitle")
                 : t("syncConflict.changedSubtitle")}
@@ -56,17 +61,18 @@ export function SyncConflictModal() {
           <button
             type="button"
             onClick={clearSyncConflict}
+            disabled={busy}
             aria-label={t("common.close")}
-            className="rounded-lg p-1.5 text-paper-muted hover:bg-paper-rail hover:text-paper-ink dark:text-vault-muted dark:hover:bg-vault-rail dark:hover:text-vault-ink"
+            className="av-icon-btn"
           >
-            <X className="size-4" />
+            <X className="size-[18px]" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="space-y-4 p-5 text-xs">
-          <p className="leading-relaxed text-paper-ink dark:text-vault-ink">
+        <div className="av-modal-body text-[13px]">
+          <p className="m-0 leading-relaxed text-[var(--av-ink)]">
             {t("syncConflict.bodyBefore")}
-            <code className="mono-tabular font-semibold">
+            <code className="mono-tabular rounded bg-[var(--av-rail)] px-1.5 py-0.5 font-semibold">
               {fileName ?? "vault.vault"}
             </code>
             {t("syncConflict.bodyMiddle")}
@@ -74,9 +80,9 @@ export function SyncConflictModal() {
             {t("syncConflict.bodyAfter")}
           </p>
 
-          <div className="space-y-1.5 rounded-xl border border-paper-border bg-paper-bg p-3 mono-tabular text-[11px] dark:border-vault-border dark:bg-vault-bg">
-            <div className="flex justify-between gap-3">
-              <span className="text-paper-muted dark:text-vault-muted">
+          <div className="mono-tabular space-y-2 rounded-2xl border border-[var(--av-border)] bg-[var(--av-card-2)] p-3.5 text-xs">
+            <div className="flex flex-wrap justify-between gap-2">
+              <span className="text-[var(--av-muted)]">
                 {t("syncConflict.memoryVersion")}
               </span>
               <span>
@@ -84,7 +90,7 @@ export function SyncConflictModal() {
                 {shortHash(baseline.hash)}
               </span>
             </div>
-            <div className="flex justify-between gap-3 font-semibold text-brass-700 dark:text-brass-400">
+            <div className="flex flex-wrap justify-between gap-2 font-semibold text-[var(--av-copper-text)]">
               <span>{t("syncConflict.diskVersion")}</span>
               <span>
                 {current
@@ -94,38 +100,40 @@ export function SyncConflictModal() {
             </div>
           </div>
 
-          <div className="space-y-2 pt-1">
-            <Button
-              className="w-full justify-between"
+          <div className="grid gap-2">
+            <button
+              type="button"
               disabled={busy || deleted}
               onClick={() => void resolveSyncConflict("reload")}
+              className="av-btn av-btn-primary av-btn-block justify-between"
             >
               <span className="inline-flex items-center gap-2">
-                <RefreshCw className="size-4" />
-                {t("syncConflict.reloadBtn")}
+                <RefreshCw className="size-4" aria-hidden="true" />
+                <span>{t("syncConflict.reloadBtn")}</span>
               </span>
-              <span className="text-[10px] font-normal opacity-80">
+              <span className="text-[11px] font-normal opacity-85">
                 {t("syncConflict.reloadHint")}
               </span>
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full justify-between"
+            </button>
+
+            <button
+              type="button"
               disabled={busy}
               onClick={() => void resolveSyncConflict("copy")}
+              className="av-btn av-btn-outline av-btn-block justify-between"
             >
               <span className="inline-flex items-center gap-2">
-                <Copy className="size-4" />
-                {t("syncConflict.saveCopyBtn")}
+                <Copy className="size-4" aria-hidden="true" />
+                <span>{t("syncConflict.saveCopyBtn")}</span>
               </span>
-              <span className="mono-tabular text-[10px] text-paper-muted dark:text-vault-muted">
+              <span className="mono-tabular text-[11px] text-[var(--av-muted)]">
                 *.conflict.vault
               </span>
-            </Button>
+            </button>
           </div>
 
           {syncConflictError ? (
-            <p className="rounded-lg border border-red-500/30 bg-red-50 px-3 py-2 text-[11px] text-red-700 dark:bg-red-950/30 dark:text-red-300">
+            <p className="rounded-xl border border-[var(--av-danger)]/30 bg-[var(--av-danger-soft)] px-3 py-2 text-xs text-[var(--av-danger)]">
               {localize(syncConflictError)}
             </p>
           ) : null}
@@ -133,7 +141,8 @@ export function SyncConflictModal() {
           <button
             type="button"
             onClick={clearSyncConflict}
-            className="w-full text-center text-[11px] font-medium text-paper-muted hover:text-paper-ink dark:text-vault-muted dark:hover:text-vault-ink"
+            disabled={busy}
+            className="av-linkbtn justify-self-center py-1"
           >
             {t("syncConflict.decideLater")}
           </button>
